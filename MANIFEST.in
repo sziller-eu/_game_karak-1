@@ -1,0 +1,27 @@
+include README.md
+include LICENSE
+include pyproject.toml
+include RUN_API_karak.py
+include config/karak.example.env
+include config/profiles/*.example.env
+include deploy/examples/*
+include docs/portable_deployment_configuration.adoc
+include docs/central_hosted_deployment.adoc
+include docs/trusted_lan_hosting.adoc
+recursive-include app/templates *.html
+recursive-include app/static/css *.css
+recursive-include app/static/js *.js
+recursive-include app/static/media/hero-boards *.png
+recursive-include app/static/media/tile-content *.png
+recursive-include app/static/media/tiles *.png
+recursive-include app/content *.yaml
+recursive-exclude app/static/media *~
+recursive-exclude app/static/media *.kra
+prune app/static/media/hero-boards/originals
+prune app/static/media/tile-content/old
+prune tests
+global-exclude __pycache__
+global-exclude *.py[cod]
+global-exclude *.egg-info/*
+global-exclude .DS_Store
+global-exclude *~

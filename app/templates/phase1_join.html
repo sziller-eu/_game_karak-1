@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Karak - Join</title>
+    <link rel="icon" href="{{ karak_static_url }}/favicon.ico">
+    <link href="{{ karak_static_url }}/css/phases12.css?v={{ karak_asset_version }}" rel="stylesheet">
+</head>
+<body>
+
+<h1>Join Karak Game</h1>
+<p>Select a room on this server and join as a player.</p>
+{% if karak_dev_auth_helper_enabled %}
+<p><a href="{{ karak_base_url }}/login">Developer auth helper</a></p>
+{% endif %}
+
+{% include "_phase1_join_panel.html" %}
+
+<div class="message-box message-info" id="message-box">
+    <b id="message-title">Info</b>
+    <pre id="message-content">(ready)</pre>
+</div>
+
+<script>
+    window.KARAK_BASE_URL = "{{ karak_base_url }}";
+    window.KARAK_STATIC_URL = "{{ karak_static_url }}";
+    window.KARAK_ADVERTISED_ORIGIN = "{{ karak_advertised_origin }}";
+    window.KARAK_DEPLOYMENT_MODE = "{{ karak_deployment_mode }}";
+    {% if karak_local_dev_jwt %}
+    window.KARAK_LOCAL_DEV_JWT = "{{ karak_local_dev_jwt }}";
+    {% endif %}
+</script>
+{% if karak_include_shmc_auth_script %}
+<script src="/js/shmc_auth.js"></script>
+{% endif %}
+<script src="{{ karak_static_url }}/js/karak_game_context.js?v={{ karak_asset_version }}"></script>
+<script src="{{ karak_static_url }}/js/karak_auth.js?v={{ karak_asset_version }}"></script>
+<script src="{{ karak_static_url }}/js/phase1_bootstrap.js?v={{ karak_asset_version }}"></script>
+
+</body>
+</html>

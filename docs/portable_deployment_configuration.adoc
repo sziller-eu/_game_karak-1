@@ -1,0 +1,310 @@
+= Karak Portable Deployment Configuration
+
+Karak deployment is configuration-driven. The same package can run on a local
+PC, trusted LAN server, Raspberry Pi, standalone VPS, SHMC-mounted host, or
+several independent instances on one server without editing application source.
+
+== Configuration categories
+
+Package defaults are safe generic values built into the application:
+`standalone_local`, `127.0.0.1`, one worker, no public origin, no gameplay
+debug, and no central production assumptions.
+
+Instance configuration identifies one running process: instance name, bind
+host, port, public origin, public base path, deployment mode, auth integration,
+and log destination.
+
+Secret configuration must remain outside version control. This includes signing
+secrets, private keys, credentials, and any future database passwords.
+
+Infrastructure configuration belongs to the operator: systemd unit name, service
+user, repository path, virtual environment, Nginx vhost, TLS certificate paths,
+DNS, and firewall rules.
+
+== Precedence
+
+The implemented precedence is:
+
+....
+package defaults
+-> selected config file from KARAK_CONFIG_FILE, or legacy KARAK_ENV_PATH
+-> process environment variables
+-> explicit command-line overrides where a launcher supports them
+....
+
+The application does not scan arbitrary directories. If `KARAK_CONFIG_FILE` is
+set and the file is missing or malformed, startup fails with an actionable
+configuration error.
+
+== Instance files
+
+Use the committed template:
+
+....
+config/karak.example.env
+....
+
+Real instance files should be untracked, for example:
+
+....
+/etc/karak/instances/family.env
+/etc/karak/instances/test.env
+config/instances/local-play.env
+....
+
+The repository ignores `config/instances/`, `*.local.env`, and `*.secret.env`.
+
+== Core variables
+
+`KARAK_INSTANCE_NAME` is an operational label only. It does not affect game IDs,
+room codes, participants, rules, or authorization.
+
+`KARAK_DEPLOYMENT_MODE` is one of `standalone_local`, `trusted_lan`, or
+`central_hosted`. This affects validation and diagnostics only, not gameplay.
+
+`KARAK_HOST`, `KARAK_PORT`, `KARAK_WORKERS`, and `KARAK_RELOAD` control process
+startup. Workers must remain `1` because the runtime registry is process-local.
+
+`KARAK_ADVERTISED_ORIGIN` is origin-only: scheme, host, and optional port. It
+must not include a mount path, query, fragment, or credentials.
+
+`KARAK_PUBLIC_BASE_PATH` is the browser-visible mount prefix, such as empty
+root, `/karak`, `/games/karak`, or `/app/karak`.
+
+== Profiles
+
+Local PC:
+
+....
+KARAK_CONFIG_FILE=./config/profiles/local-pc.example.env python3 RUN_API_karak.py
+....
+
+Trusted LAN:
+
+....
+KARAK_CONFIG_FILE=./config/profiles/trusted-lan.example.env python3 RUN_API_karak.py
+....
+
+Raspberry Pi or media-center LAN host:
+
+....
+KARAK_CONFIG_FILE=./config/profiles/media-center.example.env python3 RUN_API_karak.py
+....
+
+Central HTTPS or VPS:
+
+....
+KARAK_CONFIG_FILE=/etc/karak/instances/central.env <venv>/bin/uvicorn <asgi-import>:app --host 127.0.0.1 --port <port> --workers 1
+....
+
+All hostnames, paths, ports, key paths, service users, and certificate paths are
+operator-supplied instance or infrastructure values.
+
+== Building the package
+
+Build prerequisites are Python 3.10 or newer plus standard Python packaging
+tools. In a development checkout:
+
+....
+python3 -m pip install --upgrade build wheel
+rm -rf build dist *.egg-info
+python3 -m build
+....
+
+When the build dependencies are already installed in the active virtual
+environment, an offline-compatible local build can use:
+
+....
+python3 -m build --no-isolation
+....
+
+The build produces:
+
+....
+dist/karak_game-<version>-py3-none-any.whl
+dist/karak_game-<version>.tar.gz
+....
+
+The wheel is pure Python. Runtime image, CSS, JavaScript, template, content, and
+SHMC adapter files are included. Real instance `.env` files, private keys,
+virtual environments, Git metadata, Python bytecode, tests, and source artwork
+are not runtime package contents.
+
+== Installing from artifacts
+
+Create a clean virtual environment outside the source tree:
+
+....
+python3 -m venv /tmp/karak-install
+/tmp/karak-install/bin/python -m pip install --upgrade pip
+/tmp/karak-install/bin/pip install dist/karak_game-<version>-py3-none-any.whl
+....
+
+The source distribution can also be installed and rebuilt locally:
+
+....
+/tmp/karak-install/bin/pip install dist/karak_game-<version>.tar.gz
+....
+
+Standalone and trusted-LAN installs do not require the SHMC host package. For an
+SHMC-mounted central installation, install the optional integration dependency
+through the operator's configured package index:
+
+....
+pip install "karak-game[shmc]"
+....
+
+If the host already manages dependencies separately, a controlled reinstall may
+use `--force-reinstall --no-deps` only after the required dependencies are
+present:
+
+....
+pip install --force-reinstall --no-deps dist/karak_game-<version>-py3-none-any.whl
+....
+
+Ordinary local users should normally allow dependency resolution.
+
+== Packaged startup
+
+The packaged standalone command is:
+
+....
+KARAK_CONFIG_FILE=/path/to/instance.env karak-server
+....
+
+It accepts explicit overrides for common local operations:
+
+....
+karak-server --config /path/to/instance.env --host 127.0.0.1 --port 8001 --instance-name local-test
+karak-server --config /path/to/instance.env --check-config
+....
+
+`karak-server` owns convenient standalone startup: it reads configuration,
+validates it, prints safe diagnostics, and launches Uvicorn with the configured
+host, port, reload flag, and single-worker setting.
+
+Supervised or mounted deployments may use an ASGI import instead:
+
+....
+uvicorn app.api:app --host <configured-host> --port <configured-port> --workers 1
+....
+
+When using external Uvicorn startup, the operator-supplied host and port must
+match the selected instance configuration and proxy contract. The application
+still validates deployment mode, public origin, authentication settings, debug
+shutdown, and process-local one-worker assumptions.
+
+The SHMC integration remains the same installed game implementation:
+
+....
+from karak_shmc import KarakMountedApp
+
+karak = KarakMountedApp(frontend_public_base_path="/app/karak")
+host.mount("/app/karak", karak.get_app())
+....
+
+The prefix is supplied by the host integration. `/app/karak` is an example, not
+a package constant.
+
+== Installed runtime boundaries
+
+Installed runtime resources are loaded from the Python package. Startup does not
+depend on the repository working directory, `PYTHONPATH`, or source-tree-relative
+template and static paths.
+
+Instance configuration is external. It can live under `/etc/karak`, a home
+directory, a removable media path, or another operator-managed location. Missing
+explicit configuration files fail clearly; malformed files fail before serving.
+
+Karak game state is process-memory-only. The package does not write runtime game
+state into the installed package directory. Optional logs and future runtime data
+must be configured outside the package.
+
+== Upgrade and removal
+
+Upgrade a stopped instance by installing a newer artifact into the same virtual
+environment:
+
+....
+pip install --upgrade dist/karak_game-<new-version>-py3-none-any.whl
+....
+
+External instance configuration, logs, systemd units, Nginx files, and secrets
+are operator-managed and are not overwritten by the package upgrade.
+
+Uninstall removes the Python package, packaged templates/static assets, and the
+`karak-server` entrypoint from that environment:
+
+....
+pip uninstall karak-game
+....
+
+It does not remove external `.env` files, TLS keys, logs, systemd units, Nginx
+configuration, or any other infrastructure files.
+
+== Package inspection
+
+Useful local checks:
+
+....
+python3 -m zipfile -l dist/karak_game-<version>-py3-none-any.whl
+python3 -m tarfile -l dist/karak_game-<version>.tar.gz
+....
+
+Look for required templates, CSS, JavaScript, media, content YAML, console
+metadata, and `karak_shmc`. Also confirm that no actual instance config, private
+key, local virtual environment, Git metadata, or machine-specific deployment
+path was captured.
+
+== Multiple instances
+
+Two instances can run from the same package revision:
+
+....
+family:
+  config file: /etc/karak/instances/family.env
+  bind: 127.0.0.1:8011
+  public origin: https://family-games.example.com
+
+test:
+  config file: /etc/karak/instances/test.env
+  bind: 127.0.0.1:8012
+  public origin: https://karak-test.example.com
+....
+
+Each process has its own in-memory runtime registry. Cross-instance game sharing
+is not implemented.
+
+== Prefix and proxy strategies
+
+For a dedicated hostname, use root `KARAK_PUBLIC_BASE_PATH=`.
+
+For a mounted path, use a prefix such as `KARAK_PUBLIC_BASE_PATH=/app/karak` and
+a prefix-preserving reverse proxy. The configured origin and prefix are joined
+only for browser-shareable absolute URLs such as room join links. Normal API
+calls remain same-origin and prefix-aware.
+
+== Authentication profiles
+
+Standalone local and trusted LAN may use explicitly configured local development
+auth. SHMC-mounted deployments use the SHMC browser auth adapter.
+`central_hosted` requires production JWT verification and rejects local fallback
+auth and local gameplay debug.
+
+Participant credentials remain separate from application authentication in every
+profile.
+
+== Generic Linux and Raspberry Pi notes
+
+Runtime serving uses Python and static frontend assets. Node is required for development syntax checks, not for normal server runtime. No bundled runtime
+asset is x86-specific; architecture-specific wheels may still be required by
+third-party dependencies according to their own packaging. Systemd and Nginx are
+optional deployment integrations. Unprivileged local startup works on high ports
+without root. Writable runtime data defaults to process memory unless a future
+operator-configured path is introduced.
+
+== Future operator-specific deployment
+
+A future Hetzner or other VPS plan should fill in instance values in an
+untracked environment file and infrastructure values in operator-owned systemd
+and Nginx files. Do not copy those values into application source.

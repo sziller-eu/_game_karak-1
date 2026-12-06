@@ -1,0 +1,303 @@
+== SHMC Local Browser UI And Auth Pattern
+
+This note summarizes the reusable pattern Karak uses for local browser UI, SHMC inclusion, JWT login, and authorization. It is intended as a handoff template for other SHMC router modules, including an Optimizer engine.
+
+The detailed Karak-specific auth contract is documented in `docs/auth_details.adoc`. This document keeps only the transferable architecture.
+
+=== Module Shape
+
+An SHMC-compatible module should expose a local FastAPI router bundle.
+
+The module owns:
+
+* its own FastAPI `APIRouter`
+* its own local UI pages, if needed
+* its own static assets, if needed
+* its own API routers
+* its own service container / engine runtime
+
+The SHMC host owns:
+
+* mounting the module router
+* the central authentication service
+* JWT issuance
+* production browser session policy
+* shared routing prefix / public base path
+
+Karak's concrete wrapper is `shmc_routers/KarakRouter_class.py`. It creates services once, then includes `build_karak_router_bundle(...)` into its exposed router. A parallel module should follow the same shape with module-specific names, for example `OptimizerRouter` and `build_optimizer_router_bundle(...)`.
+
+=== Local Browser UI
+
+The UI is served by the module's own frontend router. In Karak this is `app/routers/router_frontend.py`.
+
+The frontend router:
+
+* serves HTML entry pages
+* passes `frontend_public_base_path` into templates
+* passes the auth login endpoint into templates
+* does not authenticate users itself
+* does not validate JWTs
+
+The base path split is important:
+
+* the SHMC host may mount the module under a larger route
+* browser-visible links must use the public base path
+* internal router prefixes should remain stable inside the module
+
+For a smaller Optimizer UI, the same pattern still applies. The UI may have only a job submission page, a job status page, and a result page, but those pages should still get their base URLs and auth endpoint from the router/template context instead of hardcoding deployment paths.
+
+=== Local Login Helper
+
+For local development, Karak provides a lightweight login helper page:
+
+[source,text]
+----
+/login
+/phase0
+----
+
+It is implemented by:
+
+[source,text]
+----
+app/templates/phase0_login.html
+app/static/js/phase0_login.js
+app/static/js/karak_auth.js
+----
+
+The helper posts credentials to the central SHMC auth endpoint:
+
+[source,text]
+----
+https://api.sziller.eu/app/auth/api/login
+----
+
+The endpoint can be overridden through an environment variable:
+
+[source,env]
+----
+KARAK_AUTH_LOGIN_URL="https://api.sziller.eu/app/auth/api/login"
+----
+
+For another module, use the same idea with a module-specific variable, for example:
+
+[source,env]
+----
+OPTIMIZER_AUTH_LOGIN_URL="https://api.sziller.eu/app/auth/api/login"
+----
+
+The login helper sends:
+
+[source,json]
+----
+{
+  "username_or_email": "<username-or-email>",
+  "password": "<password>"
+}
+----
+
+The expected response contains an `access_token` JWT:
+
+[source,json]
+----
+{
+  "access_token": "<jwt>",
+  "token_type": "bearer",
+  "claims": {}
+}
+----
+
+The module does not issue JWTs. It only asks the central SHMC auth service for one during local browser testing.
+
+=== Browser Token Adapter
+
+Karak keeps browser token handling behind a small JavaScript adapter: `app/static/js/karak_auth.js`.
+
+That adapter:
+
+* delegates to `window.SHMCAuth.fetch(...)` when SHMC provides it
+* keeps `localStorage` only as a local-development fallback
+* exposes `karakFetch(...)`
+* attaches `Authorization: Bearer <JWT>` when a token exists
+* sends normal unauthenticated `fetch(...)` when no token exists
+
+The important architectural rule is that page-specific scripts call the adapter, not raw `fetch(...)`, for module API calls.
+
+For a new module, copy the pattern, not necessarily the exact names:
+
+[source,javascript]
+----
+optimizerFetch("/api/optimizer/jobs", {
+  method: "POST",
+  body: JSON.stringify(payload),
+});
+----
+
+The adapter is the only browser file that should know where the fallback JWT is stored. In SHMC, token ownership belongs to the central browser auth object. The module adapter should prefer `window.SHMCAuth.fetch(...)` and keep local token storage only for standalone development.
+
+The login request itself is the exception. It should use raw `window.fetch(...)` so an old stored module token is not attached while requesting a fresh token.
+
+=== Local Development Modes
+
+The module should support auth-enabled local mode.
+
+* auth enforcement is enabled by an environment flag
+* protected API calls require `Authorization: Bearer <JWT>`
+* JWT verification uses SHMC public verification config
+* authorization checks use shared dependency factories
+
+Karak now keeps endpoint authentication active and uses local static JWTs for standalone development. A local HS256 verification environment can be started with:
+
+[source,env]
+----
+AUTH_JWT_ALGORITHM="HS256"
+AUTH_JWT_SECRET="shmc-local-dev-jwt-secret-not-for-production"
+AUTH_ISSUER="shmc-local-dev"
+AUTH_AUDIENCE="shmc-api"
+----
+
+Generate a registered local Karak token with:
+
+[source,bash]
+----
+python -m shmc_auth_client.local_jwt --project KARAK --auth-code 2
+----
+
+Karak's local auth-dev launcher generates this registered-user token automatically
+and exposes it to browser pages through `KARAK_LOCAL_DEV_JWT`:
+
+[source,bash]
+----
+./scripts/start_karak_server_auth_dev.sh --foreground
+----
+
+The frontend template writes that value to `window.KARAK_LOCAL_DEV_JWT`, and
+`karak_auth.js` uses it when `window.SHMCAuth` is not present and no explicit
+browser token has been stored.
+
+Generate an admin local Karak token with:
+
+[source,bash]
+----
+python -m shmc_auth_client.local_jwt --project KARAK --admin
+----
+
+This keeps local development testable without bypassing authentication, authorization, or project-access checks.
+
+=== Backend Authentication And Authorization
+
+The backend receives the browser JWT through:
+
+[source,http]
+----
+Authorization: Bearer <JWT>
+----
+
+The module verifies the JWT with the shared `shmc_auth_client` package:
+
+* `shmc_auth_client.security` authenticates the token
+* `shmc_auth_client.policies` authorizes verified claims
+* endpoint code should not manually decode JWTs
+* endpoint code should not duplicate `auth_code` or project checks
+
+Karak gates API routers centrally in `app/karak_router_bundle.py` where all endpoints in that router share the same policy:
+
+[source,python]
+----
+api_auth_dependencies = get_karak_api_auth_dependencies()
+
+router.include_router(
+    build_game_router(...),
+    dependencies=api_auth_dependencies,
+)
+----
+
+The dependency is attached to API routers, not to every endpoint, only where the policy is uniform. This keeps phase/engine routers focused on domain behavior.
+
+For normal module access, Karak requires:
+
+* a valid SHMC JWT
+* registered-user `auth_code` bit index `1`
+* `KARAK` in the signed JWT `projects` claim
+
+The reusable dependency is:
+
+[source,python]
+----
+Depends(require_registered_project_access("KARAK"))
+----
+
+For Optimizer, the analogous policy should be:
+
+[source,python]
+----
+Depends(require_registered_project_access("OPTIMIZER"))
+----
+
+Use endpoint-parameter dependencies when the endpoint needs the user's claims or when a router mixes public/user/admin policies. Use router-level dependencies only when every endpoint in that router has the same policy.
+
+=== What Is Protected
+
+The current Karak pattern protects API routers when auth is enabled.
+
+It does not protect:
+
+* HTML frontend pages
+* static JavaScript/CSS/image assets
+* the local login helper page
+
+This is intentional for the current development pattern. Pages and assets must load before browser JavaScript can acquire and attach a bearer token.
+
+Production-grade page/static protection should be handled separately, preferably by one of:
+
+* SHMC shell / gateway authentication
+* HTTP-only session cookies
+* authenticated asset-serving routes backed by cookie/session auth
+* minimal public bootstrap assets plus protected API/data endpoints
+
+Do not try to make every browser asset request manually carry bearer tokens.
+
+=== SHMC Inclusion Contract
+
+The reusable contract for SHMC router modules is:
+
+* expose a local router class for SHMC to instantiate
+* build all module routers through one bundle function
+* pass public frontend base path into templates
+* keep JWT issuance centralized in SHMC AuthRouter
+* verify JWTs locally with public-key configuration
+* attach authorization dependencies at router inclusion boundaries
+* keep local development auth-enabled with static local JWTs
+* keep local verification behavior aligned with production JWT/project/auth_code checks
+
+The module must not:
+
+* own password storage
+* mint SHMC JWTs
+* use the JWT private key
+* import server-side AuthRouter internals
+* manually parse JWTs inside endpoint code
+* duplicate project or `auth_code` checks
+
+=== Optimizer-Specific Notes
+
+The Optimizer engine can reuse the same auth and UI pattern even if the UI is less central than Karak's.
+
+Likely differences:
+
+* fewer pages
+* API endpoints may create long-running jobs instead of returning final answers immediately
+* responses may arrive through polling, server-sent events, or webhooks
+* authorization should still happen at job creation, job status, result retrieval, and webhook administration boundaries
+
+For long-running jobs, authenticate the user at job submission and store enough trusted server-side job metadata to enforce access later:
+
+* submitting user id from verified JWT `sub`
+* project code, for example `OPTIMIZER`
+* job id
+* job ownership / visibility rules
+* callback or webhook target, if used
+
+Webhook callbacks should not rely on the browser JWT. They need their own server-to-server authentication strategy, such as a signed callback secret, SHMC-internal service token, or another explicit webhook verification contract.
+
+Browser JWT auth and webhook auth are related architecturally, but they are not the same mechanism.

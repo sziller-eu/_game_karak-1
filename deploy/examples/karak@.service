@@ -1,0 +1,19 @@
+[Unit]
+Description=Karak/SHMC ASGI instance %i
+After=network.target
+
+[Service]
+Type=simple
+User=<service-user>
+WorkingDirectory=<repository-or-shmc-host-path>
+EnvironmentFile=<instance-env-dir>/%i.env
+ExecStart=<venv>/bin/uvicorn <verified-asgi-import>:app \
+    --host ${KARAK_HOST} \
+    --port ${KARAK_PORT} \
+    --workers 1 \
+    --proxy-headers \
+    --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

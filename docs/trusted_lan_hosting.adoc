@@ -1,0 +1,163 @@
+= Karak Trusted LAN Hosting
+
+Stage 4A.1 supports running one Karak server process on a trusted local
+network so other devices can open the same served frontend and join a
+Multiplayer game.
+
+This is not a new game mode. A LAN game is still `ParticipationMode.MULTIPLAYER`
+inside one process-local `GameRuntime`.
+
+== Trust Boundary
+
+Trusted-LAN hosting assumes every device that can reach the server is trusted
+for development play.
+
+The application still protects game actions with:
+
+* application authentication
+* per-game participant credentials
+* player-seat ownership
+* expected revisions
+* server-side command authorization
+
+It does not provide:
+
+* TLS
+* public-internet hardening
+* NAT traversal
+* automatic discovery
+* brute-force room-code rate limiting
+* token expiry or rotation
+* database persistence
+* restart recovery
+* multi-worker state sharing
+
+Do not expose this server through a public router or port-forwarding rule.
+
+== Startup Variables
+
+Default local-only startup:
+
+[source,bash]
+----
+KARAK_HOST=127.0.0.1 KARAK_PORT=8001 scripts/start_karak_server_auth_dev.sh --foreground
+----
+
+Trusted-LAN startup:
+
+[source,bash]
+----
+KARAK_HOST=0.0.0.0 \
+KARAK_PORT=8001 \
+KARAK_TRUSTED_LAN=true \
+scripts/start_karak_server_auth_dev.sh --foreground
+----
+
+`KARAK_HOST` is the bind address. `0.0.0.0` accepts connections on available
+interfaces but is not a browser-openable address.
+
+The local server bootstrap detects usable active IPv4 LAN addresses and lets the
+operator select the one used in copyable join links. `KARAK_ADVERTISED_ORIGIN`
+is optional in trusted-LAN mode and remains an explicit fallback for a fixed IP
+or resolvable hostname.
+
+`KARAK_WORKERS` must remain `1`. Runtime state is process-local.
+
+== Finding the LAN Address
+
+Open the full server bootstrap locally:
+
+[source,text]
+----
+http://127.0.0.1:8001/server
+----
+
+It displays the detected LAN origins. Select the address reachable by the
+players before creating the Multiplayer room. Address detection is best effort;
+restart Karak after moving the host to another network.
+
+Examples of suitable advertised origins:
+
+* `http://192.168.1.25:8001`
+* `http://10.0.0.42:8001`
+
+Do not use `http://0.0.0.0:8001` as an advertised origin.
+
+== Server and Client Entry Points
+
+The full server bootstrap is local-machine only in standalone and trusted-LAN
+modes. It supports Hotseat, hosting Multiplayer, joining a local room, and
+navigating to another Karak server.
+
+[source,text]
+----
+http://127.0.0.1:8001/server
+----
+
+LAN clients use the join-only page:
+
+[source,text]
+----
+http://<host-lan-address>:8001/join
+----
+
+Remote requests for `/` or plain `/phase1` redirect to `/join`. Remote requests
+for `/server`, game creation, Hotseat creation, and legacy server bootstrap
+mutations are rejected. Joining and room discovery remain LAN-accessible.
+
+The join page lists active Multiplayer lobbies by human-readable room name,
+host display name, and participant count. Selecting a room fills its stable
+random room code. Direct invitations use:
+
+[source,text]
+----
+http://<host-lan-address>:8001/join?room=<room-code>
+----
+
+== Same-Origin Client Model
+
+Remote browsers load HTML, JavaScript, CSS, static media, and API responses from
+the same Karak origin:
+
+[source,text]
+----
+http://<host-lan-address>:8001/join
+----
+
+The frontend uses relative game-scoped API paths. Broad CORS is not required for
+this stage.
+
+== Application Auth
+
+Standalone development pages receive the same local-dev application JWT from the
+served HTML that local browsers use. This token is consumed by the existing
+central `karak_auth.js` adapter.
+
+Room codes and participant credentials remain separate. A room code does not
+grant API application access.
+
+== Process Lifetime
+
+Game state lives in memory. Restarting the server loses all active runtimes.
+Browsers with old contexts will eventually receive missing-game/session errors
+and must create or join a new game.
+
+== Manual LAN Smoke Test
+
+1. Start the server with `KARAK_HOST=0.0.0.0` and `KARAK_TRUSTED_LAN=true`.
+2. Open `/server` through `127.0.0.1` on the host machine.
+3. Select the LAN origin, enter a room name, and create a Multiplayer game.
+4. Confirm the join URL uses the selected LAN origin and `/join?room=`.
+5. Open bare `/join` on a second LAN device and confirm the named room appears.
+6. Select the room, use a unique participant display name, and join.
+7. Confirm the LAN device is redirected to `/join` from `/` and denied at `/server`.
+8. Assign seats and professions.
+9. Start the game.
+10. Confirm both devices enter Phase 3.
+11. Confirm only the active-seat owner can act.
+12. End turn and confirm control transfers.
+13. Refresh both browsers and confirm participant identity and seat ownership
+    restore.
+14. Confirm Hotseat still works on the same server.
+
+Stop the foreground server with `Ctrl+C`.

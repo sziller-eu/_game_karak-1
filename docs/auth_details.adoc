@@ -1,0 +1,662 @@
+== Karak Authentication And Authorization Details
+
+IMPORTANT: This document contains the original Karak-specific auth narrative.
+For the current cross-subproject browser-auth and local static JWT contract, use
+`docs/shmc_local_ui_auth_pattern.adoc` as the authoritative handoff document.
+Sections below that describe `KARAK_REQUIRE_API_AUTH` or auth-disabled local
+development are historical and should not be copied into new subprojects.
+
+This document describes how Karak currently integrates with the SHMC authentication model, what is enforced inside this project, and what the remote SHMC/AuthRouter side must provide.
+
+The document is written for two audiences:
+
+* Karak developers maintaining this repository.
+* A supervising assistant or manager working on the remote SHMC server and shared authentication packages.
+
+The current design goal is dependency-based FastAPI authentication and authorization. Karak endpoint code must not manually parse JWTs, read Authorization headers, or duplicate SHMC authorization policy logic.
+
+== Current Implementation Summary
+
+Karak consumes the installed shared SHMC auth-client package:
+
+[source,text]
+----
+shmc-auth-client==0.1.0
+----
+
+The import package is:
+
+[source,python]
+----
+import shmc_auth_client
+----
+
+Karak must not recreate, copy, vendor, or edit a local `shmc_auth_client/`
+directory. Authentication and authorization helpers are owned by SHMC/devtools.
+
+Karak uses the API-key-capable shared policy
+`require_registered_project_or_api_key_access("KARAK")` for normal project-user
+API routes. That helper is implemented by the installed `shmc-auth-client`
+package, not by Karak.
+
+The main API protection is attached in `app/karak_router_bundle.py`, above the individual phase routers. This means files such as `router_phase1_bootstrap.py`, `router_phase2_lobby.py`, `router_phase3_game.py`, and `router_phase4_results.py` do not need to contain their own `Depends(...)` declarations for the common Karak policy.
+
+The current common Karak policy is:
+
+* The request must contain a valid SHMC JWT bearer token.
+* The verified JWT must contain `auth_code` with registered bit index `1` set. This is decimal value `2`, not `auth_code == 1`.
+* The verified JWT must contain project access for `KARAK` in `projects`.
+
+The implementation uses:
+
+[source,python]
+----
+from shmc_auth_client.policies import require_registered_project_or_api_key_access
+
+Depends(require_registered_project_or_api_key_access("KARAK"))
+----
+
+== Runtime Switch For API Protection
+
+Karak API authentication is currently controlled by this environment variable:
+
+[source,text]
+----
+KARAK_REQUIRE_API_AUTH
+----
+
+Accepted truthy values are:
+
+[source,text]
+----
+1
+true
+yes
+on
+----
+
+When `KARAK_REQUIRE_API_AUTH` is unset or set to any other value, the API routers are included without the authentication dependency. This is why normal local development can still run without a JWT.
+
+When `KARAK_REQUIRE_API_AUTH=1`, the router bundle attaches the common dependency to the API routers.
+
+The helper script `scripts/start_karak_server_auth_dev.sh` starts Karak with authentication enabled and exports the expected JWT verification configuration.
+
+== Protected Routes When Auth Is Enabled
+
+When `KARAK_REQUIRE_API_AUTH=1`, the normal API route groups are protected by `Depends(require_registered_project_or_api_key_access("KARAK"))`:
+
+* `/api/bootstrap/*`
+* `/api/lobby/*`
+* `/api/game/*`
+* `/api/results/*`
+
+The admin route group is protected by `Depends(require_project_admin_claims("KARAK"))`:
+
+* `/api/admin/*`
+
+This includes phase 3 game endpoints even though `app/routers/router_phase3_game.py` does not visibly import or use `Depends`. The dependency is attached one level higher in `app/karak_router_bundle.py` when the router is included.
+
+== Routes Not Protected By The Current API Dependency
+
+The current router-level API dependency does not protect HTML page routes or static files.
+
+Currently not protected by this dependency layer:
+
+* `/`
+* `/phase0`
+* `/login`
+* `/phase1`
+* `/server` (loopback-only outside central-hosted mode)
+* `/join`
+* `/phase2`
+* `/phase3`
+* `/phase4`
+* `/static/*`
+* framework documentation endpoints, unless separately disabled or protected by the hosting app
+
+This is intentional for the current atomic development phase. The frontend pages need to load before they can acquire and store a token. Static-file protection is a separate future step because browser asset requests for scripts, stylesheets, images, and fonts are not naturally protected by JavaScript-added `Authorization: Bearer ...` headers.
+
+In standalone and trusted-LAN modes, server-role separation adds a distinct
+network boundary beyond the JWT dependency: remote `/` and plain `/phase1`
+requests redirect to `/join`, `/server` is denied, and server creation/Hotseat
+mutations require a loopback peer. Multiplayer discovery and joining remain
+available to authenticated LAN clients.
+
+== SHMC JWT Verification Dependency
+
+Karak does not issue JWTs. Karak verifies JWTs issued by the central SHMC AuthRouter.
+
+For production-style RS256 verification, Karak needs only the public verification material:
+
+[source,env]
+----
+AUTH_JWT_ALGORITHM="RS256"
+AUTH_JWT_PUBLIC_KEY_PATH="/path/to/jwt_public.pem"
+AUTH_ISSUER="https://api.sziller.eu/app/auth"
+AUTH_AUDIENCE="shmc-api"
+----
+
+Karak code must not use:
+
+[source,env]
+----
+AUTH_JWT_PRIVATE_KEY_PATH
+----
+
+The private key belongs only to the SHMC AuthRouter or equivalent central token issuer. In a shared mounted SHMC process, the process environment may still contain the private key because AuthRouter signs tokens there. The important boundary is that Karak code must not read, depend on, or use the private key, and standalone Karak deployments should receive only the public key.
+
+== Authentication Layer
+
+Authentication is performed by `shmc_auth_client.security.get_current_claims`.
+
+[source,python]
+----
+from fastapi import Depends
+from shmc_auth_client.security import get_current_claims
+
+async def endpoint(current_claims: dict = Depends(get_current_claims)):
+    ...
+----
+
+Expected client request format:
+
+[source,http]
+----
+Authorization: Bearer <JWT_ACCESS_TOKEN>
+----
+
+`get_current_claims` uses `JWTService.from_env().verify_token(token)`.
+
+The JWT verifier checks:
+
+* JWT signature
+* JWT algorithm
+* expiry (`exp`)
+* issuer (`iss`)
+* audience (`aud`)
+
+A missing, malformed, expired, incorrectly signed, wrong-issuer, or wrong-audience token produces HTTP `401 Unauthorized`.
+
+Authentication only proves that the token is valid and issued by the trusted SHMC issuer. It does not by itself prove that the user may access Karak.
+
+== Authorization Layer
+
+Authorization is performed by dependency factories in `shmc_auth_client.policies`.
+
+For normal Karak API endpoints, the current policy is:
+
+[source,python]
+----
+from shmc_auth_client.policies import require_registered_project_or_api_key_access
+
+Depends(require_registered_project_or_api_key_access("KARAK"))
+----
+
+This enforces:
+
+* valid JWT via `get_current_claims`
+* `auth_code` registered bit index `1`, which means decimal value `2`
+* `KARAK` in verified JWT `projects`
+
+A valid JWT with insufficient authorization produces HTTP `403 Forbidden`.
+
+For future Karak admin endpoints, the intended policy is:
+
+[source,python]
+----
+from shmc_auth_client.policies import require_project_admin_claims
+
+Depends(require_project_admin_claims("KARAK"))
+----
+
+This enforces:
+
+* valid JWT
+* admin bit index `5`
+* `KARAK` in verified JWT `projects`
+
+== Auth Code Rules
+
+`auth_code` is the canonical SHMC authorization bitfield.
+
+`auth_level` may exist in JWT claims as a compatibility alias, but new code should treat `auth_code` as canonical.
+
+Relevant bit constants from `shmc_auth_client.auth_code`:
+
+[cols="1,1,2",options="header"]
+|===
+| Constant
+| Bit Index
+| Meaning
+
+| `AUTH_BIT_REGISTERED`
+| `1`
+| User is registered / subscribed enough for normal project access. This bit has decimal value `1 << 1`, which is `2`.
+
+| `AUTH_BIT_ADMIN`
+| `5`
+| User has global admin power.
+|===
+
+Bit indexes are zero-based. Bit `0` is the least significant bit. The current Karak normal-access rule uses bit `1`, not bit `0`.
+
+Example check performed by the shared policy layer:
+
+[source,python]
+----
+has_auth_bit(auth_code, AUTH_BIT_REGISTERED)
+----
+
+Karak endpoint code should not duplicate this check.
+
+== Project Access Rules
+
+Project access is read from verified JWT claims:
+
+[source,json]
+----
+{
+  "projects": ["AUTH", "KARAK", "OPTIMIZER", "SHMC"]
+}
+----
+
+For Karak, the required project code is:
+
+[source,text]
+----
+KARAK
+----
+
+`require_registered_project_or_api_key_access("KARAK")` is implemented by the
+installed shared `shmc-auth-client` package and normalizes project codes before
+checking access.
+
+A user with a valid SHMC JWT but without `KARAK` in `projects` is authenticated but not authorized for Karak. The correct response is HTTP `403 Forbidden`.
+
+== Expected SHMC JWT Claims
+
+SHMC-issued JWTs are expected to contain these claims:
+
+[source,text]
+----
+sub
+email
+username
+auth_code
+auth_level
+anonymous
+projects
+iat
+exp
+iss
+aud
+----
+
+Claim meanings relevant to Karak:
+
+[cols="1,3",options="header"]
+|===
+| Claim
+| Meaning
+
+| `sub`
+| Stable user UUID / subject identifier.
+
+| `email`
+| User email, if available.
+
+| `username`
+| SHMC username.
+
+| `auth_code`
+| Canonical global authorization bitfield.
+
+| `auth_level`
+| Compatibility alias for `auth_code`; fallback only.
+
+| `anonymous`
+| Whether the user is anonymous.
+
+| `projects`
+| List of SHMC project codes this token grants access to.
+
+| `iat`
+| Issued-at timestamp.
+
+| `exp`
+| Expiry timestamp.
+
+| `iss`
+| Token issuer. Must match `AUTH_ISSUER`.
+
+| `aud`
+| Token audience. Must match `AUTH_AUDIENCE`.
+|===
+
+JWT claims are signed but not encrypted. Clients can read them. Clients cannot modify them without invalidating the signature.
+
+JWT project claims are a signed snapshot at token issuance time. If the central server changes a user's project access, existing JWTs may continue to represent the older state until expiry, unless the central auth design introduces token revocation or shorter lifetimes.
+
+== Frontend Login And Token Handling
+
+The current frontend contains a local login/token helper at:
+
+[source,text]
+----
+/login
+/phase0
+----
+
+The login helper is implemented by:
+
+[source,text]
+----
+app/templates/phase0_login.html
+app/static/js/phase0_login.js
+app/static/js/karak_auth.js
+----
+
+The default login endpoint is:
+
+[source,text]
+----
+https://api.sziller.eu/app/auth/api/login
+----
+
+It can be overridden with:
+
+[source,env]
+----
+KARAK_AUTH_LOGIN_URL="https://api.sziller.eu/app/auth/api/login"
+----
+
+The frontend login helper sends JSON credentials to the SHMC auth endpoint:
+
+[source,json]
+----
+{
+  "username_or_email": "<username-or-email>",
+  "password": "<password>"
+}
+----
+
+The expected response contains:
+
+[source,json]
+----
+{
+  "access_token": "<jwt>",
+  "token_type": "bearer",
+  "expires_in": 3600,
+  "claims": {}
+}
+----
+
+The frontend stores the JWT in browser `localStorage` under:
+
+[source,text]
+----
+karak.jwt
+----
+
+This is acceptable for the current development phase, but it is XSS-sensitive. Any script running in the page origin can potentially read `localStorage`. Before treating this as production-grade browser authentication, SHMC/Karak should evaluate a hardened browser-session model, preferably involving HTTP-only cookies or gateway/session handling for page and static-asset protection.
+
+=== Token Ownership And Storage Boundary
+
+In the current Karak development setup, the browser-side Karak login helper fetches and stores the JWT:
+
+[source,text]
+----
+/login or /phase0 -> SHMC auth endpoint -> access_token -> localStorage["karak.jwt"]
+----
+
+This is a local/development convenience, not the intended long-term ownership model. In the final SHMC deployment, token acquisition and browser session ownership should be centralized in the SHMC login/AuthRouter layer or SHMC application shell. Karak should not own the primary identity lifecycle.
+
+The intended responsibility split is:
+
+* SHMC/AuthRouter or SHMC shell fetches tokens from the central login mechanism.
+* SHMC/AuthRouter or SHMC shell owns the production browser session strategy.
+* Karak frontend asks a small auth adapter for the current access token or authenticated fetch function.
+* Karak phase scripts only call `karakFetch(...)` and should not directly know where tokens are stored.
+
+Currently, `karak_auth.js` is that adapter. It knows about `localStorage["karak.jwt"]`, exposes `karakFetch(...)`, and attaches the bearer token when available. If SHMC later provides a central browser auth object, cookie session, or gateway-backed session, this file should be the main integration point. The phase scripts should not need broad rewrites.
+
+For normal Karak API requests, the frontend should always include the JWT when one is available. Auth-disabled local servers will ignore the extra `Authorization` header. Auth-enabled servers will validate it. The frontend should not maintain a separate per-endpoint authorization matrix for normal Karak API calls.
+
+The login request itself is the exception: it uses raw `window.fetch(...)` because an old stored Karak token should not be attached while requesting a fresh token.
+
+All Karak phase JavaScript API calls should use `karakFetch(...)` instead of raw `fetch(...)`. `karakFetch(...)` reads the stored JWT and adds:
+
+[source,http]
+----
+Authorization: Bearer <JWT>
+----
+
+If no token is stored, `karakFetch(...)` sends the request without an Authorization header. This keeps local unauthenticated testing possible when backend auth is disabled.
+
+
+== Local Development Modes
+
+=== Open Local Development
+
+Default local development can remain open by leaving `KARAK_REQUIRE_API_AUTH` unset.
+
+In this mode:
+
+* frontend pages load normally
+* API calls do not require a JWT
+* the login helper may still store a JWT, but backend enforcement is off
+
+This mode is useful while developing game mechanics and UI flows unrelated to authentication.
+
+=== Auth-Enabled Local Development
+
+Use `scripts/start_karak_server_auth_dev.sh` to run Karak with API authentication enabled.
+
+That script sets:
+
+[source,env]
+----
+AUTH_JWT_ALGORITHM="RS256"
+AUTH_ISSUER="https://api.sziller.eu/app/auth"
+AUTH_AUDIENCE="shmc-api"
+KARAK_REQUIRE_API_AUTH="1"
+----
+
+If available, it also points `AUTH_JWT_PUBLIC_KEY_PATH` at the local SHMC server public key:
+
+[source,text]
+----
+/home/sziller/Projects/901_RasPi_SmartHomeServer/_raspi_smarthome_server/env/jwt_public.pem
+----
+
+In this mode, protected API calls require a real SHMC JWT with registered bit index `1` set, meaning decimal value `2`, and `KARAK` project access.
+
+== Why Phase Routers Do Not Contain Depends
+
+The phase routers are intentionally kept focused on game behavior.
+
+The common Karak auth policy is attached when the router bundle includes the phase routers:
+
+[source,python]
+----
+api_auth_dependencies = get_karak_api_auth_dependencies()
+
+router.include_router(
+    build_game_router(...),
+    dependencies=api_auth_dependencies,
+)
+----
+
+This keeps authentication and authorization policy centralized.
+
+Advantages:
+
+* no duplicated `Depends(...)` in each endpoint
+* easier project-wide policy changes
+* less risk of one endpoint being missed inside a phase router
+* endpoint code remains testable as game logic
+
+If an endpoint later needs access to the current user's claims, it can use endpoint-parameter style with the same SHMC dependency factory:
+
+[source,python]
+----
+async def GET_some_endpoint(
+    current_claims: dict = Depends(require_registered_project_or_api_key_access("KARAK")),
+):
+    user_uuid = current_claims["sub"]
+----
+
+Use endpoint-parameter style only when the endpoint needs the claims data. Use router-level dependencies when only gating is needed.
+
+== Static Assets And Page Protection
+
+The current implementation protects API routes, not static assets or HTML pages.
+
+Protecting static files is a separate concern and can be added later independently from the main API-auth thread.
+
+Reason: static assets are requested directly by the browser through tags such as:
+
+[source,html]
+----
+<script src="...">
+<link href="...">
+<img src="...">
+----
+
+These requests do not naturally use the JavaScript `karakFetch(...)` wrapper and therefore do not automatically receive `Authorization: Bearer <JWT>` headers.
+
+Possible future approaches:
+
+* protect static/page routes at a reverse proxy or gateway level
+* use an HTTP-only session cookie after SHMC login
+* serve protected assets through authenticated FastAPI routes using cookie-backed auth
+* keep public bootstrap/login assets minimal and move IP-sensitive assets behind authenticated delivery
+
+Do not solve static protection by trying to make every browser asset request carry a bearer token manually. That approach is fragile and hard to maintain.
+
+== OpenAPI And Documentation Endpoint Caveat
+
+The router-level Karak API dependencies protect the included Karak API routers. FastAPI's global OpenAPI and documentation endpoints may be mounted by the hosting application outside this router dependency layer.
+
+If `/api/docs`, `/api/redoc`, or `/api/openapi.json` must be protected on the remote server, that should be handled by the application shell, gateway, or server-level FastAPI configuration.
+
+== Required Imports For Karak Code
+
+Use these imports for authentication and authorization:
+
+[source,python]
+----
+from fastapi import Depends
+from shmc_auth_client.security import get_current_claims
+from shmc_auth_client.policies import (
+    require_project_access,
+    require_registered_project_or_api_key_access,
+    require_registered_project_access,
+    require_admin_claims,
+    require_project_admin_claims,
+)
+----
+
+Do not import from `shmc_auth` inside Karak.
+
+Do not copy AuthRouter, password login logic, registration logic, Auth DB code, API-key issuance code, or private JWT signing code into Karak.
+
+== What Karak Must Not Do
+
+Karak endpoint and router code must not:
+
+* manually decode JWTs
+* manually parse the `Authorization` header in endpoints
+* duplicate `auth_code` bit checks
+* duplicate `KARAK in projects` checks
+* trust unsigned or unverified claims
+* import server-side `shmc_auth`
+* read, depend on, or use the JWT private key
+* mint SHMC JWTs
+
+Karak should only verify centrally issued JWTs and apply shared dependency-based policies.
+
+== Manager / SHMC Server Requirements
+
+The remote SHMC/AuthRouter side must provide a stable auth-client contract for router projects such as Karak, Optimizer, Aquaponics, and future modules.
+
+Required shared client package surface:
+
+[source,text]
+----
+shmc_auth_client.auth_code
+shmc_auth_client.jwt_service
+shmc_auth_client.security
+shmc_auth_client.policies
+----
+
+Required FastAPI dependencies:
+
+[source,python]
+----
+get_current_claims
+require_project_access(project_code)
+require_registered_project_or_api_key_access(project_code)
+require_registered_project_access(project_code)
+require_admin_claims()
+require_project_admin_claims(project_code)
+----
+
+Required JWT semantics:
+
+* AuthRouter signs JWTs centrally.
+* Router projects verify JWTs using public verification config.
+* `auth_code` is canonical.
+* `auth_level` remains only a compatibility fallback.
+* `projects` contains project codes such as `KARAK`.
+* JWT `iss` matches `https://api.sziller.eu/app/auth` unless intentionally reconfigured.
+* JWT `aud` matches `shmc-api` unless intentionally reconfigured.
+
+Recommended packaging direction:
+
+[source,text]
+----
+shmc-auth-client==0.1.0
+----
+
+Karak must consume this installed package. Changes to `shmc_auth_client` must
+originate in SHMC/devtools, not in the Karak repository.
+
+== Acceptance Checks
+
+A correct Karak/SHMC integration should satisfy these checks when `KARAK_REQUIRE_API_AUTH=1`:
+
+* Missing JWT returns HTTP `401` for protected API endpoints.
+* Invalid JWT returns HTTP `401` for protected API endpoints.
+* Expired JWT returns HTTP `401` for protected API endpoints.
+* Valid JWT without registered bit index `1` returns HTTP `403`. Bit index `1` means decimal value `2`.
+* Valid JWT without `KARAK` in `projects` returns HTTP `403`.
+* Valid JWT with registered bit index `1` set, meaning decimal value `2`, and `KARAK` in `projects` can call normal Karak API endpoints.
+* Karak admin endpoints, when introduced, require admin bit index `5` and `KARAK` in `projects`.
+* Karak contains no local endpoint-level JWT parsing or duplicated authorization policy logic.
+* Karak runs locally without JWT when `KARAK_REQUIRE_API_AUTH` is disabled.
+* Karak runs locally with JWT enforcement through `scripts/start_karak_server_auth_dev.sh`.
+
+== Current Atomic Boundary
+
+The current implemented boundary is API protection, not full web-application protection.
+
+Completed in this atomic thread:
+
+* Installed `shmc-auth-client` is present.
+* Karak uses SHMC dependency factories instead of local JWT parsing.
+* API routers can be protected centrally through `KARAK_REQUIRE_API_AUTH`.
+* Frontend can obtain/store a SHMC JWT and send it with API calls.
+* Local open testing remains possible.
+
+Not completed yet:
+
+* static-file protection
+* HTML page protection
+* OpenAPI/docs protection
+* cookie/session-based browser-wide auth
+* packaged `shmc-auth-client` dependency
+* endpoint-specific claim use for user-scoped game state
+
+The next natural auth-hardening step is to add tests around the current router-level enforcement switch, verifying both open local mode and `KARAK_REQUIRE_API_AUTH=1` protected mode.

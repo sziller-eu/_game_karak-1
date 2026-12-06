@@ -1,0 +1,143 @@
+= Karak Central Hosted Deployment Compatibility
+
+This document describes the restricted central staging topology. It is not a
+deployment record and does not claim that DNS, TLS, Nginx, or systemd have been
+changed.
+
+== Canonical topology
+
+The supported central topology is:
+
+....
+Public browser
+-> HTTPS Nginx virtual host
+-> one SHMC ASGI process on loopback
+-> Karak mounted at /app/karak
+-> one process-local GameRuntimeRegistry
+....
+
+Karak remains the same application and rules engine. There is no central game
+mode, no LAN game mode, and no separate Multiplayer server.
+
+== Required environment
+
+[cols="1,1,1,1,2", options="header"]
+|===
+|Variable |Type |Default |Secret |Central value
+|KARAK_DEPLOYMENT_MODE |enum |standalone_local |no |central_hosted
+|KARAK_HOST |host |127.0.0.1 |no |127.0.0.1
+|KARAK_PORT |integer |8001 |no |internal upstream port
+|KARAK_WORKERS |integer |1 |no |1
+|KARAK_RELOAD |boolean |false |no |false
+|KARAK_ADVERTISED_ORIGIN |origin |unset |no |https://<public-hostname>
+|KARAK_TRUSTED_LAN |boolean |false |no |false
+|KARAK_SHMC_BROWSER_AUTH_ENABLED |boolean |false |no |true
+|KARAK_DEV_AUTH_HELPER_ENABLED |boolean |false |no |false
+|KARAK_LOCAL_DEV_GAME_DEBUG |boolean |false |no |false
+|AUTH_JWT_ALGORITHM |string |deployment-specific |no |production algorithm, not HS256
+|AUTH_JWT_PUBLIC_KEY_PATH |path |unset |no |public verification key path
+|AUTH_ISSUER or AUTH_JWT_ISSUER |string |unset |no |SHMC issuer
+|AUTH_AUDIENCE or AUTH_JWT_AUDIENCE |string |unset |no |SHMC audience
+|===
+
+`KARAK_ADVERTISED_ORIGIN` is only scheme, host, and optional public port. Do not
+include `/app/karak`. The mount prefix is configured independently by the SHMC
+mount integration.
+
+== Public URL construction
+
+With:
+
+....
+KARAK_ADVERTISED_ORIGIN=https://games.example.com
+frontend_public_base_path=/app/karak
+....
+
+Production placeholder example:
+
+....
+KARAK_ADVERTISED_ORIGIN=https://<public-hostname>
+....
+
+a room join link is:
+
+....
+https://games.example.com/app/karak/join?room=<room-code>
+....
+
+Participant tokens, application bearer tokens, and credential digests are never
+placed in the URL.
+
+== Reverse proxy contract
+
+The canonical proxy contract preserves `/app/` to the upstream SHMC app:
+
+....
+location /app/ {
+    proxy_pass http://127.0.0.1:<internal-port>/app/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+....
+
+The ASGI server should trust forwarded headers only from loopback, for example:
+
+....
+--proxy-headers --forwarded-allow-ips=127.0.0.1
+....
+
+Do not expose the upstream port directly to the public network.
+
+== Authentication and debug policy
+
+Central mode requires SHMC browser auth bootstrap and production JWT
+verification. Local development JWT helpers and gameplay debug mutation
+authority are rejected at startup in central mode. Game host status is not debug
+authority.
+
+Application authentication remains separate from game participant credentials.
+The browser sends application access through the SHMC/`karakFetch` adapter and
+game participation through `X-Karak-Participant-Token`.
+
+== Health check
+
+Karak exposes a non-secret component health endpoint:
+
+....
+GET /app/karak/api/health
+....
+
+It returns component status and the process-local state model. It does not list
+games, expose runtime counts, require participant credentials, or mutate state.
+
+== Caching
+
+HTML and API responses should not be cached by the reverse proxy. Versioned
+static asset URLs may receive bounded public caching. Projection and polling
+responses must never be proxy-cached.
+
+== Restart behavior
+
+Game state is process-local. A central process restart loses active games.
+Browsers should receive missing-runtime/session handling, clear stale game
+context, and create or join a new game.
+
+== Restricted staging checklist
+
+. Verify DNS and HTTPS certificate for the public hostname.
+. Run exactly one SHMC ASGI process and one worker.
+. Confirm Karak is mounted at `/app/karak`.
+. Confirm `/app/karak/api/health` returns the safe health payload.
+. Confirm `/js/shmc_auth.js` is served by SHMC.
+. Confirm local auth helper and local game debug are disabled.
+. Create and join a Multiplayer game from two isolated browsers.
+. Verify seat ownership, `403`, `409`, reload, and polling behavior.
+. Inspect URLs and logs for credentials.
+
+== Explicit exclusions
+
+This stage does not add persistence, multi-worker coordination, public
+matchmaking, room-code throttling, WebSockets, SSE, TLS automation, DNS changes,
+or live infrastructure changes.
