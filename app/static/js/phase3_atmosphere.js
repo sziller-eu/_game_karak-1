@@ -1725,7 +1725,7 @@
 
     // The rotate buttons: two almost-semicircular bands around the tile's centre.
     // Their size is in screen pixels, whatever the zoom; on the board they lie in the tilt.
-    const ARC = {radius: 100, width: 30, span: Math.PI * 0.2};
+    const ARC = {radius: 60, width: 25, span: Math.PI * 0.15};
 
     function tileControls() {
         if (!pendingKey || !tiles()[pendingKey]) return null;
