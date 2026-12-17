@@ -12,6 +12,8 @@ recursive-include app/templates *.html
 recursive-include app/static/css *.css
 recursive-include app/static/js *.js
 recursive-include app/static/media/hero-boards *.png
+recursive-include app/static/media/hero-images *.png
+recursive-include app/static/media/monster-images *_fight.png
 recursive-include app/static/media/tile-content *.png
 recursive-include app/static/media/tiles *.png
 recursive-include app/content *.yaml

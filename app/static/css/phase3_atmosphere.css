@@ -4,8 +4,7 @@
 .atmo-canvas,
 .atmo-stage,
 .atmo-result,
-.atmo-only,
-.atmo-tilebar {
+.atmo-only {
     display: none;
 }
 
@@ -60,20 +59,6 @@ body.atmo-on .atmo-canvas:active {
 body.atmo-on #mapCanvas,
 body.atmo-on .map-pan-btn {
     visibility: hidden;
-}
-
-.atmo-tilebar {
-    position: absolute;
-    left: 8px;
-    top: 8px;
-    z-index: 30;
-    gap: 8px;
-}
-
-.atmo-tilebar .atmo-btn {
-    min-width: 58px;
-    padding: 10px 16px;
-    font-size: 18px;
 }
 
 body.atmo-on #fight-modal .modal-window {

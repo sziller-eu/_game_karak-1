@@ -142,6 +142,9 @@
     let box = {x: 0, y: 0, w: 1, h: 1};   // where the painting sits on the canvas
     const mouse = {x: -1, y: -1};
     let miniBox = null;
+    let targetShape = null;   // where the monster or item was last drawn, for clicks
+    let actedAt = -Infinity;
+    const art = window.karakAtmosphere;
     const dust = Array.from({length: 70}, () => ({
         x: Math.random(), y: Math.random(), z: 0.3 + Math.random(), p: Math.random() * 7,
     }));
@@ -351,8 +354,10 @@
         return true;
     }
 
-    function drawStanding(img, u, floor, height, glow) {
-        const h = box.h * height, w = h * img.naturalWidth / img.naturalHeight;
+    function drawStanding(img, u, floor, height, glow, maxWidth) {
+        const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+        const fit = Math.min(box.h * height / ih, box.w * maxWidth / iw);
+        const h = ih * fit, w = iw * fit;
         const x = box.x + box.w * u, y = box.y + box.h * floor;
         g.fillStyle = "rgba(0,0,0,.6)";
         g.beginPath();
@@ -367,36 +372,70 @@
             g.shadowBlur = 35 + Math.sin(time * 3) * 14;
         }
         g.drawImage(img, -w / 2, -h, w, h);
+        const shape = {img, w, h, toLocal: g.getTransform().inverse()};
         g.restore();
+        return shape;
+    }
+
+    // "solid" on the picture itself, "near" on the empty space around it, else null.
+    function targetAt(at) {
+        if (!targetShape || turning || walking || !art?.groundAction()) return null;
+        const {img, w, h, toLocal} = targetShape;
+        const p = toLocal.transformPoint(new DOMPoint(at.x * DPR, at.y * DPR));
+        const u = p.x / w + 0.5, v = p.y / h + 1;
+        if (u < 0 || u >= 1 || v < 0 || v >= 1) return null;
+        const ctx = img.getContext?.("2d");
+        if (!ctx) return "solid";
+        const alpha = ctx.getImageData(Math.floor(u * img.width), Math.floor(v * img.height), 1, 1).data[3];
+        return alpha > 16 ? "solid" : "near";
+    }
+
+    function overWalkableDoor(at) {
+        const rects = doorRects(!!paintings.all), dir = facing();
+        return Object.keys(SIDES).some(side => {
+            const r = toBox(rects[side]);
+            return canGo(turned(dir, SIDES[side]))
+                && at.x >= r.x && at.x <= r.x + r.w && at.y >= r.y && at.y <= r.y + r.h;
+        });
+    }
+
+    function actionAt(at) {
+        const hit = targetAt(at);
+        return hit === "solid" || (hit === "near" && !overWalkableDoor(at));
     }
 
     function drawInhabitants() {
         const tile = hereTile(), me = player();
+        targetShape = null;
         if (tile && tile.collapse_state !== "collapsed") {
             const monster = tile.entity_id && tile.entity_can_combat;
-            const img = tile.entity_id
+            const img = monster ? art?.monsterArt(tile.entity_id)
+                : tile.entity_id
                 ? sprite(`${window.KARAK_STATIC_URL}/media/tile-content/${tile.entity_id}.png`)
                 : tile.object_item?.image_path ? sprite(karakStaticAsset(tile.object_item.image_path)) : null;
-            if (img) drawStanding(img, 0.5, 0.87, monster ? 0.46 : 0.26, monster ? "rgba(255,30,10,.9)" : "rgba(255,190,60,.9)");
+            const shape = img && drawStanding(img, 0.5, 0.87, monster ? 0.46 : 0.26,
+                monster ? "rgba(255,30,10,.9)" : "rgba(255,190,60,.9)", monster ? 0.42 : 0.2);
+            if (shape) targetShape = shape;
         }
         const others = (latestPlayers?.players || []).filter(p =>
             Number(p.player_id) !== Number(me.player_id)
             && p.position?.x === me.position?.x && p.position?.y === me.position?.y);
         const spots = [0.28, 0.72, 0.36, 0.64];
         others.forEach((p, i) => {
-            const img = p.figurine_path ? sprite(karakStaticAsset(p.figurine_path)) : null;
-            if (img) drawStanding(img, spots[i % 4], 0.93, 0.42, null);
+            const img = art?.heroArt(p);
+            if (img) drawStanding(img, spots[i % 4], 0.93, 0.42, null, 0.28);
         });
     }
 
     function drawDoorHints(painted) {
         const rects = doorRects(painted), dir = facing(), p = player();
-        let hovering = false;
+        const onTarget = mouse.x >= 0 && actionAt(mouse);
+        let hovering = onTarget;
         for (const side in SIDES) {
             const to = turned(dir, SIDES[side]);
             if (!canGo(to)) continue;
             const r = toBox(rects[side]);
-            const over = mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h;
+            const over = !onTarget && mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h;
             hovering = hovering || over;
             g.save();
             archPath(r);
@@ -413,6 +452,12 @@
                 g.textBaseline = "middle";
                 g.fillText("?", r.x + r.w / 2, r.y + r.h * 0.28);
             }
+        }
+        const action = targetShape && art?.groundAction();
+        if (action) {
+            const {w, h, toLocal} = targetShape;
+            const top = toLocal.inverse().transformPoint(new DOMPoint(0, -h));
+            art.drawActionLabel(g, top.x / DPR, Math.max(24, top.y / DPR - 22), onTarget, action);
         }
         canvas.style.cursor = hovering ? "pointer" : "default";
     }
@@ -591,6 +636,13 @@
             toggle();
             return;
         }
+        if (actionAt(at)) {
+            actedAt = performance.now();
+            art.groundAction().run();
+            return;
+        }
+        // The second half of a double click: the item may be gone already, baring the door behind it.
+        if (performance.now() - actedAt < 700) return;
         const rects = doorRects(!!paintings.all);
         for (const side in SIDES) {
             if (inside(toBox(rects[side]))) {

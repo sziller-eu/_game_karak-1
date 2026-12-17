@@ -3484,12 +3484,17 @@ function renderSingleSlotCard(slotGroup, slot) {
                 class="inventory-use-btn ${useDisabled ? "inventory-btn-placeholder" : ""}"
                 onclick="beginItemUse('${slotGroup}', ${slotIndex}, '${itemId || ""}', '${useEffect || ""}')"
                 ${useDisabled ? "disabled" : ""}
+                data-slot-index="${slotIndex}"
+                data-use-effect="${useEffect || ""}"
                 title="${useDisabled ? "" : "Use item"}"
             >${useDisabled ? "" : "USE"}</button>
 
             <button
                 class="inventory-action-btn ${actionDisabled ? "inventory-btn-placeholder" : ""}"
                 onclick="inventorySlotAction('${slotGroup}', ${slotIndex})"
+                data-slot-group="${slotGroup}"
+                data-slot-index="${slotIndex}"
+                data-slot-action="${availableAction}"
                 ${actionDisabled ? "disabled" : ""}
                 title="${actionDisabled ? actionReason : actionLabel}"
             >${actionDisabled ? "" : actionLabel}</button>

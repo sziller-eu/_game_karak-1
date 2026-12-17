@@ -39,6 +39,8 @@ py-modules = ["RUN_API_karak"]
     "static/css/*.css",
     "static/js/*.js",
     "static/media/hero-boards/*.png",
+    "static/media/hero-images/*.png",
+    "static/media/monster-images/*_fight.png",
     "static/media/tile-content/*.png",
     "static/media/tiles/*.png",
     "content/base/*.yaml",

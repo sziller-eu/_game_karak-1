@@ -79,21 +79,6 @@
     tiltSlider.title = "Viewing angle";
     frameEl.appendChild(tiltSlider);
 
-    const tileBar = el("div", "atmo-tilebar");
-    const tileButtons = [
-        ["⟲", "rotate-left-btn", "Rotate tile left"],
-        ["✓ Place", "confirm-tile-btn", "Confirm tile"],
-        ["⟳", "rotate-right-btn", "Rotate tile right"],
-    ].map(([label, targetId, title]) => {
-        const b = el("button", "atmo-btn", label);
-        b.type = "button";
-        b.title = title;
-        b.addEventListener("click", () => press(targetId));
-        tileBar.appendChild(b);
-        return [b, targetId];
-    });
-    frameEl.appendChild(tileBar);
-
     // Fight stage, shown above the existing controls inside the fight modal.
     const modalWindow = document.querySelector("#fight-modal .modal-window");
     const stage = el("canvas", "atmo-stage");
@@ -115,7 +100,16 @@
     /* ---------- images ---------- */
 
     const images = new Map();
-    function image(src, maxSize) {
+    function trimMargins(c) {
+        const b = opaqueBounds(c);
+        const out = document.createElement("canvas");
+        out.width = b.w;
+        out.height = b.h;
+        out.getContext("2d").drawImage(c, -b.x, -b.y);
+        return out;
+    }
+
+    function image(src, maxSize, trim = false) {
         if (!src) return null;
         let entry = images.get(src);
         if (!entry) {
@@ -129,7 +123,7 @@
                 c.width = Math.round(img.width * k);
                 c.height = Math.round(img.height * k);
                 c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-                entry.ready = c;
+                entry.ready = trim ? trimMargins(c) : c;
             };
             img.src = src;
         }
@@ -152,6 +146,21 @@
 
     function figurine(player) {
         return player?.figurine_path ? image(karakStaticAsset(player.figurine_path), 512) : null;
+    }
+
+    // Heroes have dedicated art for fights, named after their figurine file.
+    function fightImage(player) {
+        const name = player?.figurine_path?.match(/([^/]+)-fig\.png$/)?.[1];
+        const art = name
+            ? image(`${window.KARAK_STATIC_URL}/media/hero-images/${name}_fight.png`, 1024, true)
+            : null;
+        return art || figurine(player);
+    }
+
+    // Monsters' fight art is named after the entity; those without any keep their tile picture.
+    function monsterFightImage(entityId) {
+        return image(`${window.KARAK_STATIC_URL}/media/monster-images/${entityId}_fight.png`, 1024, true)
+            || entityImage(entityId);
     }
 
     /* ---------- sound ---------- */
@@ -429,12 +438,20 @@
                 });
             }
         }
+        g.restore();
+    }
 
+    // The item or monster on a tile: a separate pass, so rats can run underneath.
+    function drawTileContent(key, tile) {
+        const [x, y] = key.split(",").map(Number);
         const content = tile.collapse_state === "collapsed" ? null
             : tile.entity_id ? entityImage(tile.entity_id)
             : tile.object_item?.image_path ? image(karakStaticAsset(tile.object_item.image_path), 512)
             : null;
         if (content) {
+            g.save();
+            g.globalAlpha = ease(knownTiles?.get(key) ?? 1);
+            g.translate(x * T, -y * T);
             // As the piece swells it seems to lift: its shadow drifts out and softens.
             const pulse = 0.5 + 0.5 * Math.sin(time * 2.2 + x * 3 + y);
             const z = T * 0.5 * (0.965 + 0.07 * pulse);
@@ -447,8 +464,8 @@
             g.shadowOffsetY = (10 + 10 * pulse) * k;
             g.drawImage(content, -z / 2, -z / 2, z, z);
             g.restore();
+            g.restore();
         }
-        g.restore();
     }
 
     // Where heroes stand on a tile: [x, y] in tile widths from its centre (negative
@@ -862,6 +879,146 @@
         return current + (target - current) * (1 - Math.exp(-dt * 6));
     }
 
+    /* ---------- the table under the board, and the fog on it ---------- */
+
+    let deskTexel = 2.2;   // world px per texture px
+    let deskPattern = null;
+
+    // An image at /static/media/textures/desk.(png|webp|jpg) replaces the drawn planks.
+    function loadDeskTexture(extensions) {
+        if (!extensions.length) return;
+        const img = new Image();
+        img.onload = () => {
+            deskPattern = g.createPattern(img, "repeat");
+            deskTexel = 1126 / img.naturalWidth;
+            deskView = "";
+        };
+        img.onerror = () => loadDeskTexture(extensions.slice(1));
+        img.src = `${window.KARAK_STATIC_URL}/media/textures/desk.${extensions[0]}?t=${Date.now()}`;
+    }
+
+    function makeDeskPattern() {
+        const n = 512, planks = 4, c = document.createElement("canvas");
+        c.width = c.height = n;
+        const x = c.getContext("2d");
+        for (let p = 0; p < planks; p++) {
+            const top = p * n / planks, tall = n / planks, tone = 24 + Math.random() * 12;
+            x.fillStyle = `rgb(${tone * 1.35}, ${tone}, ${tone * 0.72})`;
+            x.fillRect(0, top, n, tall);
+            // Grain: wavy lines with whole periods, so the texture tiles seamlessly.
+            for (let i = 0; i < 46; i++) {
+                const y0 = top + Math.random() * tall, amp = 1 + Math.random() * 5;
+                const waves = 1 + Math.floor(Math.random() * 3), phase = Math.random() * 7;
+                x.strokeStyle = Math.random() < 0.65
+                    ? `rgba(0,0,0,${0.12 + Math.random() * 0.3})`
+                    : `rgba(190,140,90,${0.03 + Math.random() * 0.08})`;
+                x.lineWidth = 0.6 + Math.random() * 1.8;
+                x.beginPath();
+                for (let px = 0; px <= n; px += 8) {
+                    const y = y0 + Math.sin(px / n * Math.PI * 2 * waves + phase) * amp;
+                    if (px) x.lineTo(px, y); else x.moveTo(px, y);
+                }
+                x.stroke();
+            }
+            x.fillStyle = "rgba(0,0,0,.75)";
+            x.fillRect(0, top, n, 3);
+            x.fillRect((p * 197 + 60) % n, top, 3, tall);
+        }
+        return g.createPattern(c, "repeat");
+    }
+
+    // The table only changes when the camera does, so it is projected once and reused.
+    const deskImage = document.createElement("canvas");
+    let deskView = "";
+
+    function drawDesk() {
+        const view = [cam.x.toFixed(1), cam.y.toFixed(1), cam.z.toFixed(3), tilt, W, H, DPR].join();
+        if (view !== deskView) {
+            deskView = view;
+            deskImage.width = Math.max(1, (W + 24) * DPR);
+            deskImage.height = Math.max(1, (H + 24) * DPR);
+            const x = deskImage.getContext("2d");
+            x.setTransform(DPR, 0, 0, DPR, 12 * DPR, 12 * DPR);
+            projectDesk(x);
+        }
+        g.drawImage(deskImage, -12, -12, W + 24, H + 24);
+    }
+
+    // Drawn a few screen rows at a time, each with the scale of its distance.
+    function projectDesk(ctx) {
+        if (!deskPattern) {
+            deskPattern = makeDeskPattern();
+            loadDeskTexture(["png", "webp", "jpg"]);
+        }
+        const h = -SLAB, sin = Math.sin(tilt), cos = Math.cos(tilt), f = cam.z * CAM_DIST;
+        const floorAt = sy => {
+            const y = sy - H / 2, den = f * cos + y * sin;
+            return den < f * 0.04 ? null : (y * (CAM_DIST - h * cos) + f * h * sin) / den;
+        };
+        const step = 3, S = deskTexel;
+        for (let y0 = -12; y0 < H + 12; y0 += step) {
+            const v0 = floorAt(y0), v1 = floorAt(y0 + step);
+            if (v0 === null || v1 === null) continue;
+            const k = f / (CAM_DIST - (v0 + v1) / 2 * sin - h * cos);
+            const dy = S * step / (v1 - v0);
+            deskPattern.setTransform(new DOMMatrix([
+                k * S, 0, 0, dy, W / 2 - cam.x * k, y0 - dy * (v0 + cam.y) / S,
+            ]));
+            ctx.fillStyle = deskPattern;
+            ctx.fillRect(-12, y0, W + 24, step + 0.6);
+        }
+    }
+
+    const puff = document.createElement("canvas");
+    puff.width = puff.height = 128;
+    {
+        const x = puff.getContext("2d"), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+        gr.addColorStop(0, "rgba(190,175,160,1)");
+        gr.addColorStop(0.45, "rgba(190,175,160,.42)");
+        gr.addColorStop(1, "rgba(190,175,160,0)");
+        x.fillStyle = gr;
+        x.fillRect(0, 0, 128, 128);
+    }
+    const fog = [];
+    // Fog has no detail, so it is composed small and scaled up in one draw.
+    const FOG_RES = 0.2;
+    const fogLayer = document.createElement("canvas");
+    const fg = fogLayer.getContext("2d");
+
+    function newPuff(age) {
+        return {
+            x: cam.x + between(-900, 900), y: cam.y + between(-850, 420),
+            r: between(150, 330), rise: between(14, 32), drift: between(-18, 18),
+            phase: between(0, 7), life: between(9, 17), age,
+        };
+    }
+
+    function drawFog(dt) {
+        while (fog.length < 30) fog.push(newPuff(between(0, 9)));
+        const fw = Math.max(1, Math.round(W * FOG_RES)), fh = Math.max(1, Math.round(H * FOG_RES));
+        if (fogLayer.width !== fw || fogLayer.height !== fh) {
+            fogLayer.width = fw;
+            fogLayer.height = fh;
+        }
+        fg.setTransform(1, 0, 0, 1, 0, 0);
+        fg.clearRect(0, 0, fw, fh);
+        fg.globalCompositeOperation = "lighter";
+        fg.setTransform(FOG_RES, 0, 0, FOG_RES, 0, 0);
+        for (let i = 0; i < fog.length; i++) {
+            let p = fog[i];
+            p.age += dt;
+            if (p.age > p.life) p = fog[i] = newPuff(0);
+            const t = p.age / p.life;
+            const [x, y, k] = toScreen(p.x + p.drift * p.age + Math.sin(time * 0.35 + p.phase) * 40,
+                p.y, -SLAB + p.rise * p.age);
+            const r = p.r * (0.75 + 0.6 * t) * k;
+            if (x + r < 0 || x - r > W || y + r < 0 || y - r > H) continue;
+            fg.globalAlpha = Math.sin(t * Math.PI) * 0.075;
+            fg.drawImage(puff, x - r, y - r * 0.62, r * 2, r * 1.24);
+        }
+        g.drawImage(fogLayer, 0, 0, W, H);
+    }
+
     function drawBoardScene(all, dt) {
         const heroes = placedHeroes();
         for (const e of heroes) {
@@ -926,8 +1083,13 @@
             cam.x = tx; cam.y = ty; cam.placed = true;
         }
         const follow = Math.min(1, dt * 4);
-        cam.x += (tx + cam.ox + cam.mx * 30 - cam.x) * follow;
-        cam.y += (ty + cam.oy + cam.my * 30 - cam.y) * follow;
+        let fx = tx, fy = ty, sway = 30;
+        if (pendingKey) {
+            const [px, py] = pendingKey.split(",").map(Number);
+            [fx, fy, sway] = [px * T, -py * T, 0];   // hold still, the controls are on it
+        }
+        cam.x += (fx + cam.ox + cam.mx * sway - cam.x) * follow;
+        cam.y += (fy + cam.oy + cam.my * sway - cam.y) * follow;
 
         g.setTransform(DPR, 0, 0, DPR, 0, 0);
         g.fillStyle = "#030205";
@@ -940,14 +1102,16 @@
         g.save();
         if (board) {
             g.translate(sx, sy);
+            drawDesk();
             drawBoardScene(all, dt);
         } else {
             g.translate(W / 2 + sx, H / 2 + sy);
             g.scale(cam.z, cam.z);
             g.translate(-cam.x, -cam.y);
             for (const key in all) drawTile(key, all[key]);
-            drawFigures();
             drawRats(dt);
+            for (const key in all) drawTileContent(key, all[key]);
+            drawFigures();
         }
         g.restore();
 
@@ -958,6 +1122,8 @@
         dg.fillStyle = "rgba(3,2,7,.975)";
         dg.fillRect(0, 0, W, H);
         dg.globalCompositeOperation = "destination-out";
+        // Just enough ambient light to make out the table.
+        if (board) hole(W / 2, H * 0.55, Math.max(W, H) * 0.95, 0.46);
         const torches = [];
         for (const key in all) {
             const tile = all[key];
@@ -1008,6 +1174,7 @@
             g.arc(x, y, p.r * k, 0, 7);
             g.fill();
         }
+        if (board) drawFog(dt);
         drawEyes(dt);
         for (const d of dust) {
             const x = (((d.x + time * 0.006 * d.z - cam.x * 0.00012 * d.z) % 1) + 1) % 1 * W;
@@ -1027,6 +1194,9 @@
         vg.addColorStop(1, "rgba(0,0,0,.75)");
         g.fillStyle = vg;
         g.fillRect(0, 0, W, H);
+
+        drawTileControls();
+        drawGroundTarget();
     }
 
     function ember(x, y, h = 0) {
@@ -1286,8 +1456,8 @@
     function sideImage(side) {
         const ref = side?.participant;
         if (!ref) return null;
-        if (ref.participant_kind === "entity") return entityImage(ref.entity_id);
-        return figurine(players().find(p => Number(p.player_id) === Number(ref.player_id)));
+        if (ref.participant_kind === "entity") return monsterFightImage(ref.entity_id);
+        return fightImage(players().find(p => Number(p.player_id) === Number(ref.player_id)));
     }
 
     function die(ctx, x, y, size, value, rot) {
@@ -1332,7 +1502,9 @@
             ctx.shadowColor = "rgba(255,30,10,.85)";
             ctx.shadowBlur = 45;
         }
-        const h = height, w = h * img.width / img.height;
+        // Wide poses (long weapons, companions) are scaled down to stay on their side.
+        const fit = Math.min(height / img.height, height * 1.2 / img.width);
+        const h = img.height * fit, w = img.width * fit;
         ctx.drawImage(img, -w / 2, -h, w, h);
         ctx.restore();
     }
@@ -1530,6 +1702,323 @@
         };
     }
 
+    /* ---------- controls on a tile waiting to be placed ---------- */
+
+    // Everything here presses the game's own rotate / confirm buttons, so
+    // whether it is allowed is still decided in one place.
+    const pointer = {x: -1, y: -1};
+    let pendingSeen = null, pendingSince = 0, tileActionAt = -1;
+
+    // Which ways the pending tile can usefully be turned. The server accepts a
+    // quarter turn only if the door the hero came in by stays open.
+    function rotationsFor(tile) {
+        const turn = latestMap?.turn || latestPlayers?.turn;
+        const entry = turn?.pending_discovery?.required_entry_door;
+        const order = ["N", "E", "S", "W"], at = order.indexOf(entry);
+        const open = order.map(d => !!tile.doors?.[d]);
+        const exits = open.filter(Boolean).length;
+        const straight = exits === 2 && open[0] === open[2];
+        if (at < 0 || exits === 4 || straight) return {left: false, right: false};
+        // Turning right brings the door anticlockwise of the entry round to it, and vice versa.
+        return {left: open[(at + 1) % 4], right: open[(at + 3) % 4]};
+    }
+
+    // The rotate buttons: two almost-semicircular bands around the tile's centre.
+    // Their size is in screen pixels, whatever the zoom; on the board they lie in the tilt.
+    const ARC = {radius: 100, width: 30, span: Math.PI * 0.2};
+
+    function tileControls() {
+        if (!pendingKey || !tiles()[pendingKey]) return null;
+        const [tx, ty] = pendingKey.split(",").map(Number);
+        const cx = tx * T, cy = -ty * T;
+        const can = rotationsFor(tiles()[pendingKey]);
+        const [x, y] = toScreen(cx, cy);
+        const arrow = (side, buttonId) => ({
+            side, buttonId, x, y,
+            enabled: !document.getElementById(buttonId)?.disabled,
+        });
+        return {
+            tx, ty, cx, cy,
+            arrows: [
+                can.left && arrow(-1, "rotate-left-btn"),
+                can.right && arrow(1, "rotate-right-btn"),
+            ].filter(Boolean),
+            canPlace: !document.getElementById("confirm-tile-btn")?.disabled,
+        };
+    }
+
+    function onArc(a, sx, sy) {
+        const x = (sx - a.x) * a.side, y = (sy - a.y) / squash();
+        return Math.abs(Math.hypot(x, y) - ARC.radius) <= ARC.width / 2 + 4
+            && Math.abs(Math.atan2(y, x)) <= ARC.span + ARC.width / 2 / ARC.radius;
+    }
+
+    function tileControlAt(sx, sy) {
+        const ui = tileControls();
+        if (!ui) return null;
+        const hit = ui.arrows.find(a => onArc(a, sx, sy));
+        if (hit) return hit;
+        const [wx, wy] = toWorld(sx, sy);
+        if (Math.round(wx / T) === ui.tx && -Math.round(wy / T) === ui.ty) {
+            return {buttonId: "confirm-tile-btn", enabled: ui.canPlace};
+        }
+        return null;
+    }
+
+    function useTileControl(control) {
+        const placing = control.buttonId === "confirm-tile-btn";
+        // The click that discovers a tile lands on it: don't let a double click place it unseen.
+        if (placing && time - pendingSince < 0.5) return;
+        if (time - tileActionAt < 0.25) return;
+        if (press(control.buttonId)) {
+            tileActionAt = time;
+            tone(placing ? 300 : 520, 0.14, 0.09, "triangle", placing ? 0.6 : 1.3);
+        }
+    }
+
+    /* ---------- clicking what is on the tile: fight a monster, open a chest, pick up an item ---------- */
+
+    // Where a click on a ground item should put it. The server marks the slots that can
+    // take it (skills and curses included); the first one wins: weapons, key, then scrolls.
+    function pickupCall() {
+        const box = document.getElementById("inventory-box");
+        if (!box) return null;
+        if (box.querySelector(".inventory-treasure-btn:not(:disabled)")) return () => pickupTreasure();
+        for (const group of ["weapon", "key", "scroll"]) {
+            const b = box.querySelector(
+                `.inventory-action-btn[data-slot-group="${group}"][data-slot-action="pickup"]:not(:disabled)`);
+            if (b) return () => inventorySlotAction(group, Number(b.dataset.slotIndex));
+        }
+        return null;
+    }
+
+    let fightPressedAt = -Infinity;
+    function startFight() {
+        // The button stays enabled until the server answers: one request per double click.
+        const now = performance.now();
+        if (now - fightPressedAt < 1000) return;
+        if (press("fight-start-btn")) fightPressedAt = now;
+    }
+
+    // The server enables a key's USE button only where a key opens what is on the tile.
+    function keyCall() {
+        const b = document.querySelector(
+            '#inventory-box .inventory-use-btn[data-use-effect="KEY_ENTITY_DAMAGE"]:not(:disabled)');
+        return b && (() => useInventoryItem({slot_group: "key", slot_index: Number(b.dataset.slotIndex)}));
+    }
+
+    let groundBusy = false;
+    async function onGround(findCall) {
+        // A slot's action turns into "drop" once it is filled, and an opened chest into
+        // loot, so nothing more may be sent until this request and its refresh are over.
+        const call = findCall();
+        if (groundBusy || !call) return;
+        groundBusy = true;
+        try {
+            await call();
+        } finally {
+            groundBusy = false;
+        }
+    }
+
+    // What clicking the thing on the active hero's tile would do right now, or null.
+    function groundAction() {
+        if (latestFight || result || latestMap?.turn?.mode === "pending_tile") return null;
+        if (walkers.get(activeId)?.p !== 1) return null;
+        const p = activePlayer()?.position;
+        const tile = p && tiles()[`${p.x},${p.y}`];
+        if (!tile || tile.collapse_state === "collapsed") return null;
+        if (tile.entity_id) {
+            // The game's own Start Fight button decides whether a fight is allowed.
+            const b = document.getElementById("fight-start-btn");
+            if (b && !b.disabled) return {label: "⚔  Fight", danger: true, run: startFight};
+            // Not for what can also be fought: a stray click there should not spend a key.
+            if (!tile.entity_can_combat && keyCall()) {
+                return {label: "🗝  Open", danger: false, run: () => onGround(keyCall)};
+            }
+            return null;
+        }
+        if (tile.object_item && pickupCall()) {
+            return {label: "✋  Pick up", danger: false, run: () => onGround(pickupCall)};
+        }
+        return null;
+    }
+
+    // The corner radius of the tile-content art (180 px on 700), as a share of its width.
+    const FILLET = 180 / 700;
+
+    // Points around a rounded rectangle centred on the origin.
+    function roundedRect(hw, hh, r) {
+        const points = [], steps = 8;
+        [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([sx, sy], corner) => {
+            for (let i = 0; i <= steps; i++) {
+                const a = (corner + i / steps) * Math.PI / 2;
+                points.push([sx * (hw - r) + Math.cos(a) * r, sy * (hh - r) + Math.sin(a) * r]);
+            }
+        });
+        return points;
+    }
+
+    // Screen outline of the monster or item an action applies to, a hair outside its picture.
+    function targetOutline() {
+        const p = activePlayer().position;
+        const key = `${p.x},${p.y}`, tile = tiles()[key], cx = p.x * T, cy = -p.y * T;
+        const gap = T * 0.008;
+        const flatOn = (x, y, size, h) => roundedRect(size / 2 + gap, size / 2 + gap, size * FILLET + gap)
+            .map(([dx, dy]) => toScreen(x + dx, y + dy, h));
+        if (!board) {
+            // Same swell as in drawTileContent, so the outline breathes with the picture.
+            const pulse = 0.5 + 0.5 * Math.sin(time * 2.2 + p.x * 3 + p.y);
+            return flatOn(cx + T * 0.08, cy - T * 0.08, T * 0.5 * (0.965 + 0.07 * pulse), 0);
+        }
+        if (!tile.entity_id || !tile.entity_can_combat) return flatOn(cx + T * 0.1, cy - T * 0.08, T * 0.42, 15);
+        const img = entityImage(tile.entity_id);
+        if (!img) return null;
+        const src = opaqueBounds(img), height = 122, k = height / src.h;
+        const yaw = monsterYaw.get(key) || 0, wx = monsterX(p.x), wy = cy - T * 0.02;
+        return roundedRect(src.w * k / 2 + gap, height / 2 + gap, img.width * FILLET * k + gap)
+            .map(([t, h]) => toScreen(wx + t * Math.cos(yaw), wy - t * Math.sin(yaw), 7 + height / 2 + h));
+    }
+
+    function insideOutline(points, x, y) {
+        let inside = false;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+            const [ax, ay] = points[i], [bx, by] = points[j];
+            if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+        }
+        return inside;
+    }
+
+    function drawActionLabel(ctx, x, y, hot, action) {
+        const rgb = action.danger ? "255,50,20" : "255,170,50";
+        ctx.save();
+        ctx.font = "16px Georgia, serif";
+        const w = ctx.measureText(action.label).width + 28, h = 30;
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+        ctx.fillStyle = !hot ? "rgba(14,10,7,.82)" : action.danger ? "rgba(95,18,10,.95)" : "rgba(82,50,8,.95)";
+        ctx.shadowColor = `rgba(${rgb},.9)`;
+        ctx.shadowBlur = hot ? 22 : 9 + Math.sin(time * 3) * 5;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = action.danger ? (hot ? "#ff6a4a" : "#8e3328") : (hot ? "#ffc25a" : "#a97a3c");
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = hot ? "#ffd89a" : "#d9c29a";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(action.label, x, y + 1);
+        ctx.restore();
+    }
+
+    function drawGroundTarget() {
+        const action = groundAction();
+        const points = action && targetOutline();
+        if (!points) return;
+        const hot = !drag?.moved && insideOutline(points, pointer.x, pointer.y);
+        if (hot) canvas.style.cursor = "pointer";
+        const rgb = action.danger ? "255,70,40" : "255,185,80";
+        g.save();
+        g.beginPath();
+        points.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x, y));
+        g.closePath();
+        g.lineJoin = "round";
+        g.strokeStyle = `rgba(${rgb},${hot ? 0.95 : 0.45 + Math.sin(time * 3) * 0.2})`;
+        g.lineWidth = hot ? 3 : 1.8;
+        g.shadowColor = `rgba(${rgb},.9)`;
+        g.shadowBlur = hot ? 26 : 12;
+        g.stroke();
+        g.restore();
+        const xs = points.map(q => q[0]), ys = points.map(q => q[1]);
+        drawActionLabel(g, (Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys) - 22, hot, action);
+    }
+
+    // For the room view, which draws its own monster and items.
+    window.karakAtmosphere = {heroArt: fightImage, monsterArt: monsterFightImage, groundAction, drawActionLabel};
+
+    function drawTileControls() {
+        if (pendingKey !== pendingSeen) {
+            pendingSeen = pendingKey;
+            pendingSince = time;
+            if (pendingKey) cam.ox = cam.oy = 0;
+        }
+        const ui = tileControls();
+        const over = ui && !drag?.moved ? tileControlAt(pointer.x, pointer.y) : null;
+        canvas.style.cursor = over?.enabled ? "pointer" : "";
+        if (!ui) return;
+
+        const overTile = over?.buttonId === "confirm-tile-btn" && over.enabled;
+        if (overTile) {
+            const d = T * 0.5;
+            g.save();
+            quad([[ui.cx - d, ui.cy - d, 0], [ui.cx + d, ui.cy - d, 0], [ui.cx + d, ui.cy + d, 0], [ui.cx - d, ui.cy + d, 0]]);
+            g.fillStyle = "rgba(255,180,80,.16)";
+            g.fill();
+            g.strokeStyle = "rgba(255,200,120,.95)";
+            g.lineWidth = 2.5;
+            g.stroke();
+            g.restore();
+        }
+
+        if (ui.canPlace) {
+            const [lx, ly] = toScreen(ui.cx, ui.cy + T * 0.5);
+            const text = "✓  click tile to place";
+            g.save();
+            g.font = "15px Georgia, serif";
+            const w = g.measureText(text).width + 28, h = 30;
+            const x = Math.max(6, Math.min(W - w - 6, lx - w / 2)), y = Math.min(H - h - 6, ly + 14);
+            g.beginPath();
+            g.roundRect(x, y, w, h, h / 2);
+            g.fillStyle = overTile ? "rgba(70,42,12,.95)" : "rgba(14,10,7,.86)";
+            g.fill();
+            g.strokeStyle = overTile ? "#ffc25a" : "#5a4630";
+            g.lineWidth = 1.2;
+            g.stroke();
+            g.fillStyle = overTile ? "#ffd89a" : "#d9c29a";
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            g.fillText(text, x + w / 2, y + h / 2 + 1);
+            g.restore();
+        }
+
+        for (const a of ui.arrows) {
+            const hot = a.enabled && over?.buttonId === a.buttonId;
+            const R = ARC.radius, width = ARC.width + (hot ? 3 : 0);
+            g.save();
+            g.translate(a.x, a.y);
+            // Mirrored for the left one, so both are drawn as a clockwise arrow.
+            g.scale(a.side, squash());
+            g.globalAlpha = a.enabled ? 1 : 0.35;
+            g.lineCap = "round";
+            g.beginPath();
+            g.arc(0, 0, R, -ARC.span, ARC.span);
+            g.strokeStyle = hot ? "#ffc25a" : "#a97a3c";
+            g.lineWidth = width + 3.5;
+            g.shadowColor = "rgba(255,150,50,.9)";
+            g.shadowBlur = hot ? 22 : 8 + Math.sin(time * 3) * 4;
+            g.stroke();
+            g.shadowBlur = 0;
+            g.strokeStyle = hot ? "rgb(70,42,12)" : "rgb(20,14,9)";
+            g.lineWidth = width;
+            g.stroke();
+            const end = ARC.span * 0.78;
+            g.strokeStyle = g.fillStyle = hot ? "#ffd89a" : "#d9c29a";
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(0, 0, R, -ARC.span * 0.82, end);
+            g.stroke();
+            g.translate(Math.cos(end) * R, Math.sin(end) * R);
+            g.rotate(end + Math.PI / 2);
+            g.beginPath();
+            g.moveTo(15, 0);
+            g.lineTo(-3, -9);
+            g.lineTo(-3, 9);
+            g.closePath();
+            g.fill();
+            g.restore();
+        }
+    }
+
     /* ---------- input ---------- */
 
     let drag = null;
@@ -1543,6 +2032,8 @@
         const r = canvas.getBoundingClientRect();
         cam.mx = (e.clientX - r.left) / r.width - 0.5;
         cam.my = (e.clientY - r.top) / r.height - 0.5;
+        pointer.x = e.clientX - r.left;
+        pointer.y = e.clientY - r.top;
         if (!drag) return;
         if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) drag.moved = true;
         if (drag.moved) {
@@ -1550,13 +2041,26 @@
             cam.oy = drag.oy - (e.clientY - drag.y) / (cam.z * squash());
         }
     });
-    canvas.addEventListener("pointerleave", () => { cam.mx = cam.my = 0; });
+    canvas.addEventListener("pointerleave", () => {
+        cam.mx = cam.my = 0;
+        pointer.x = pointer.y = -1;
+    });
     canvas.addEventListener("pointercancel", () => { drag = null; });
     canvas.addEventListener("pointerup", e => {
         const d = drag;
         drag = null;
         if (!d || d.moved) return;
         const r = canvas.getBoundingClientRect();
+        if (pendingKey) {
+            const control = tileControlAt(e.clientX - r.left, e.clientY - r.top);
+            if (control) useTileControl(control);
+            return;
+        }
+        const action = groundAction(), target = action && targetOutline();
+        if (target && insideOutline(target, e.clientX - r.left, e.clientY - r.top)) {
+            action.run();
+            return;
+        }
         const [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
         const x = Math.round(wx / T);
         const y = -Math.round(wy / T);
@@ -1576,6 +2080,13 @@
     });
     canvas.addEventListener("wheel", e => {
         e.preventDefault();
+        if (e.shiftKey && board) {
+            // Most browsers report a shifted wheel as horizontal. Going through the
+            // slider keeps its knob, its limits and the saved setting in step.
+            tiltSlider.value = String(tilt + (e.deltaY || e.deltaX) * 0.001);
+            tiltSlider.dispatchEvent(new Event("input"));
+            return;
+        }
         cam.z = Math.max(0.3, Math.min(1.9, cam.z * Math.exp(-e.deltaY * 0.001)));
     }, {passive: false});
 
@@ -1667,14 +2178,6 @@
         syncFight(dt);
         if (result) drawResult(dt);
 
-        const pending = latestMap?.turn?.mode === "pending_tile";
-        tileBar.style.display = pending ? "flex" : "none";
-        if (pending) {
-            for (const [b, targetId] of tileButtons) {
-                b.disabled = document.getElementById(targetId)?.disabled ?? true;
-            }
-        }
-
         raf = window.requestAnimationFrame(loop);
     }
 
@@ -1708,7 +2211,6 @@
             rats = [];
             eyes = null;
             dismissResult();
-            tileBar.style.display = "none";
             stopSound();
             if (typeof renderMapVisual === "function" && latestMap) renderMapVisual();
         }
