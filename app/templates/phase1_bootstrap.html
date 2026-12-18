@@ -5,8 +5,11 @@
     <title>Karak - Server</title>
     <link rel="icon" href="{{ karak_static_url }}/favicon.ico">
     <link href="{{ karak_static_url }}/css/phases12.css?v={{ karak_asset_version }}" rel="stylesheet">
+    <link href="{{ karak_static_url }}/css/karak_nav.css?v={{ karak_asset_version }}" rel="stylesheet">
 </head>
-<body>
+<body class="karak-padded">
+
+{% include "_karak_nav.html" %}
 
 <h1>Karak Server</h1>
 <p>Run a local game, host a Multiplayer game, or join one.</p>

@@ -65,6 +65,12 @@ def normalize_deployment_mode(value: str | None) -> KarakDeploymentMode:
         raise ValueError(f"KARAK_DEPLOYMENT_MODE must be one of: {accepted}.") from exc
 
 
+def provinggrounds_enabled(mode: str | None = None) -> bool:
+    """The proving grounds is a single-user tool: never offered on a central host."""
+    selected = normalize_deployment_mode(mode or os.getenv("KARAK_DEPLOYMENT_MODE"))
+    return selected != KarakDeploymentMode.CENTRAL_HOSTED
+
+
 def normalize_instance_name(value: str | None) -> str:
     cleaned = str(value or DEFAULT_INSTANCE_NAME).strip()
     if not cleaned:

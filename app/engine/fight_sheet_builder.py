@@ -1,12 +1,27 @@
 from __future__ import annotations
 
 import random
-from typing import Optional
+from contextvars import ContextVar
+from typing import Callable, Optional
 from app.core.config import SKILL_RULES, PVP_COMBAT_RULES
 
 from app.engine.fight_models import DiceState, FightParticipantRef, FightRow, FightRowButton, FightSideState, PlayerFightChoices
 from app.domain.game_entities import ITEM_FEATURES, get_entity_by_id
 from app.domain.player import Player
+
+# ============================================================
+# Dice
+# ============================================================
+
+# Where fight dice come from. Unset in a real game. The proving grounds sets it to play a
+# fight with chosen values - for its own thread only, never for games running beside it.
+DICE_SOURCE: ContextVar[Optional[Callable[[], int]]] = ContextVar("karak_fight_dice", default=None)
+
+
+def roll_die() -> int:
+    source = DICE_SOURCE.get()
+    return source() if source is not None else random.randint(1, 6)
+
 
 # ============================================================
 # Public builders
@@ -186,8 +201,8 @@ def apply_toss_to_player_side(side: FightSideState, *, player: Player) -> FightS
     dice.transformations.clear()
     dice.reroll_history.clear()
 
-    dice.die_1 = random.randint(1, 6)
-    dice.die_2 = random.randint(1, 6)
+    dice.die_1 = roll_die()
+    dice.die_2 = roll_die()
     dice.has_been_tossed = True
 
     dice.transformations.append({
@@ -1032,7 +1047,7 @@ def apply_reroll_one_die_to_player_side(
     else:
         raise ValueError(f"Unsupported one-die reroll skill: {skill_id}")
 
-    new_value = random.randint(1, 6)
+    new_value = roll_die()
 
     if die_index == 1:
         dice.die_1 = new_value
@@ -1094,8 +1109,8 @@ def apply_reroll_both_dice_to_player_side(
     if old_die_1 is None or old_die_2 is None:
         raise ValueError("Both dice must have values before rerolling.")
 
-    new_die_1 = random.randint(1, 6)
-    new_die_2 = random.randint(1, 6)
+    new_die_1 = roll_die()
+    new_die_2 = roll_die()
 
     dice.die_1 = new_die_1
     dice.die_2 = new_die_2

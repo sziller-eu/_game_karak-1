@@ -1,0 +1,10 @@
+<nav class="karak-nav" aria-label="Karak areas">
+    {% for area, label, path in [("bootstrap", "Bootstrap", "/phase1"), ("lobby", "Lobby", "/phase2"),
+                                 ("game", "Game", "/phase3"), ("results", "Results", "/phase4"),
+                                 ("provinggrounds", "Proving Grounds", "/phase9")] %}
+    {% if area != "provinggrounds" or karak_provinggrounds_available %}
+    <a data-area="{{ area }}" href="{{ karak_base_url }}{{ path }}"{% if area == karak_area %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+    {% endif %}
+    {% endfor %}
+</nav>
+<script src="{{ karak_static_url }}/js/karak_nav.js?v={{ karak_asset_version }}"></script>

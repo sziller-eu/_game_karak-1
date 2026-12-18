@@ -5,8 +5,11 @@
     <title>Karak - Join</title>
     <link rel="icon" href="{{ karak_static_url }}/favicon.ico">
     <link href="{{ karak_static_url }}/css/phases12.css?v={{ karak_asset_version }}" rel="stylesheet">
+    <link href="{{ karak_static_url }}/css/karak_nav.css?v={{ karak_asset_version }}" rel="stylesheet">
 </head>
-<body>
+<body class="karak-padded">
+
+{% include "_karak_nav.html" %}
 
 <h1>Join Karak Game</h1>
 <p>Select a room on this server and join as a player.</p>

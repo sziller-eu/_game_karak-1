@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Karak - Proving Grounds</title>
+    <link rel="icon" href="{{ karak_static_url }}/favicon.ico">
+    <link href="{{ karak_static_url }}/css/phase9_provinggrounds.css?v={{ karak_asset_version }}" rel="stylesheet">
+    <link href="{{ karak_static_url }}/css/karak_nav.css?v={{ karak_asset_version }}" rel="stylesheet">
+</head>
+<body class="provinggrounds-page">
+
+{% include "_karak_nav.html" %}
+
+<header>
+  <h1>Proving Grounds</h1>
+  <nav class="modes">
+    <button id="tab-manual" class="tab on">Manual</button>
+    <button id="tab-auto" class="tab">Automated</button>
+  </nav>
+  <span id="message"></span>
+</header>
+
+<main id="manual">
+  <section id="setup" class="panel">
+    <h2>Setup</h2>
+    <div id="setup-form"></div>
+    <button id="start" class="primary">Start / restart the fight</button>
+    <div class="row">
+      <button id="copy">Copy scenario</button>
+      <button id="paste">Load scenario…</button>
+    </div>
+    <textarea id="scenario-box" hidden rows="10" spellcheck="false"></textarea>
+    <button id="scenario-load" hidden>Load this</button>
+  </section>
+
+  <section id="stage" class="panel">
+    <div id="fighters"></div>
+    <div id="actions"></div>
+    <div id="board"></div>
+    <div id="sweep"></div>
+  </section>
+
+  <section id="side" class="panel">
+    <h2>Rules</h2>
+    <ul id="checks"></ul>
+    <h2>What happened</h2>
+    <ol id="log"></ol>
+    <button id="undo">Undo last step</button>
+  </section>
+</main>
+
+<main id="auto" hidden>
+  <section class="panel">
+    <h2>Generate fights</h2>
+    <div class="row wrap">
+      <label>How many <input id="a-count" type="number" value="500" min="1" max="5000"></label>
+      <label>Seed <input id="a-seed" type="number" value="1"></label>
+      <label>Kind <select id="a-kind"><option value="">any</option><option value="monster">monster</option><option value="arena">arena</option></select></label>
+      <label>Hero <select id="a-hero"></select></label>
+      <label>Monster <select id="a-monster"></select></label>
+      <label>Arena opponent <select id="a-opponent"></select></label>
+      <button id="a-run" class="primary">Run</button>
+    </div>
+    <div id="a-totals"></div>
+    <div id="a-findings"></div>
+    <label><input type="checkbox" id="a-only"> show only fights that break a rule</label>
+    <table id="a-table"></table>
+  </section>
+</main>
+<script>
+    window.KARAK_BASE_URL = "{{ karak_base_url }}";
+    window.KARAK_STATIC_URL = "{{ karak_static_url }}";
+    {% if karak_local_dev_jwt %}
+    window.KARAK_LOCAL_DEV_JWT = "{{ karak_local_dev_jwt }}";
+    {% endif %}
+</script>
+{% if karak_include_shmc_auth_script %}
+<script src="/js/shmc_auth.js"></script>
+{% endif %}
+<script src="{{ karak_static_url }}/js/karak_auth.js?v={{ karak_asset_version }}"></script>
+<script src="{{ karak_static_url }}/js/phase9_provinggrounds.js?v={{ karak_asset_version }}"></script>
+</body>
+</html>

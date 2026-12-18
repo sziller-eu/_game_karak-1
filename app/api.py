@@ -60,6 +60,7 @@ Karak is a browser game and API integration package.
 - Phase 2 lobby: `GET /phase2`
 - Phase 3 game: `GET /phase3`
 - Phase 4 results: `GET /phase4`
+- Proving grounds (server machine only): `GET /phase9`
 - Swagger UI: `GET /api/docs`
 - ReDoc: `GET /api/redoc`
 - OpenAPI JSON: `GET /api/openapi.json`

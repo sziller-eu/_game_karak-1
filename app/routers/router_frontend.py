@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.core.deployment_config import KarakDeploymentMode, normalize_deployment_mode
+from app.core.deployment_config import KarakDeploymentMode, normalize_deployment_mode, provinggrounds_enabled
 from app.core.lan_config import normalize_advertised_origin
 from app.core.lan_config import is_local_client_host
 
@@ -78,7 +78,10 @@ def build_frontend_router(
     def _is_server_machine(request: Request) -> bool:
         return bool(request.client and is_local_client_host(request.client.host))
 
-    def _serve_template(request: Request, filename: str) -> HTMLResponse:
+    def _provinggrounds_available(request: Request) -> bool:
+        return provinggrounds_enabled(resolved_deployment_mode) and _is_server_machine(request)
+
+    def _serve_template(request: Request, filename: str, *, area: str = "") -> HTMLResponse:
         page = templates_dir / filename
         if not page.exists():
             return HTMLResponse(f"<h1>{filename} not found</h1>", status_code=404)
@@ -97,6 +100,8 @@ def build_frontend_router(
                 "karak_deployment_mode": resolved_deployment_mode,
                 "karak_include_shmc_auth_script": include_shmc_auth_script,
                 "karak_asset_version": karak_asset_version,
+                "karak_area": area,
+                "karak_provinggrounds_available": _provinggrounds_available(request),
             },
         )
 
@@ -115,7 +120,7 @@ def build_frontend_router(
     def root(request: Request):
         if restrict_server_controls and not _is_server_machine(request):
             return RedirectResponse(_join_path(), status_code=307)
-        return _serve_template(request, "phase1_bootstrap.html")
+        return _serve_template(request, "phase1_bootstrap.html", area="bootstrap")
 
     @router.get(
         "/server",
@@ -129,7 +134,7 @@ def build_frontend_router(
                 status_code=403,
                 detail="The full server bootstrap is available only on the Karak server machine.",
             )
-        return _serve_template(request, "phase1_bootstrap.html")
+        return _serve_template(request, "phase1_bootstrap.html", area="bootstrap")
 
     @router.get(
         "/join",
@@ -138,7 +143,7 @@ def build_frontend_router(
         description="Serves the client-only Multiplayer join page.",
     )
     def serve_join(request: Request):
-        return _serve_template(request, "phase1_join.html")
+        return _serve_template(request, "phase1_join.html", area="bootstrap")
 
     @router.get(
         "/phase1",
@@ -152,7 +157,7 @@ def build_frontend_router(
             return RedirectResponse(_join_path(legacy_room_code), status_code=307)
         if restrict_server_controls and not _is_server_machine(request):
             return RedirectResponse(_join_path(), status_code=307)
-        return _serve_template(request, "phase1_bootstrap.html")
+        return _serve_template(request, "phase1_bootstrap.html", area="bootstrap")
 
     @router.get(
         "/login",
@@ -180,7 +185,7 @@ def build_frontend_router(
         description="Serves Phase 2 lobby UI placeholder.",
     )
     def serve_phase2(request: Request):
-        return _serve_template(request, "phase2_lobby.html")
+        return _serve_template(request, "phase2_lobby.html", area="lobby")
 
     @router.get(
         "/phase3",
@@ -189,7 +194,7 @@ def build_frontend_router(
         description="Serves Phase 3 gameplay UI.",
     )
     def serve_phase3(request: Request):
-        return _serve_template(request, "phase3_game.html")
+        return _serve_template(request, "phase3_game.html", area="game")
 
     @router.get(
         "/phase4",
@@ -198,6 +203,20 @@ def build_frontend_router(
         description="Serves Phase 4 results UI.",
     )
     def serve_phase4(request: Request):
-        return _serve_template(request, "phase4_results.html")
+        return _serve_template(request, "phase4_results.html", area="results")
+
+    @router.get(
+        "/phase9",
+        response_class=HTMLResponse,
+        summary="Proving grounds page",
+        description="Play or generate single fights. Server machine only.",
+    )
+    def serve_phase9(request: Request):
+        if not _provinggrounds_available(request):
+            raise HTTPException(
+                status_code=403,
+                detail="The proving grounds is available only on the Karak server machine.",
+            )
+        return _serve_template(request, "phase9_provinggrounds.html", area="provinggrounds")
 
     return router

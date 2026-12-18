@@ -1,0 +1,42 @@
+/* Area navigation bar, shared by every page. Linked last, after the page's own styles. */
+:root { --karak-nav-h: 30px; }
+
+.karak-nav {
+    flex: 0 0 auto;
+    height: var(--karak-nav-h);
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+    background: #0b0b0b;
+    border-bottom: 1px solid #333;
+    font: 13px/1 monospace;
+    text-align: center;
+    position: relative;
+    z-index: 10000;             /* stays usable while a fight or choice dialog is open */
+    box-sizing: border-box;
+}
+
+.karak-nav a {
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    color: #9a9ab0;
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+}
+
+.karak-nav a:hover { color: #fff; background: #171717; }
+.karak-nav a.on { color: #e8c170; border-bottom-color: #e8c170; }
+.karak-nav a.off { opacity: 0.35; cursor: default; background: none; color: #9a9ab0; }
+
+/* Full-screen pages (lobby, game, results): the screen shrinks by the bar's height. */
+body.karak-page { flex-direction: column; justify-content: flex-start; }
+body.karak-page > .karak-nav { align-self: stretch; }
+body.karak-page > .karak-shell,
+body.karak-page > .lobby-shell { flex: 0 0 auto; margin-top: auto; margin-bottom: auto; box-sizing: border-box; }
+body.karak-page > .karak-shell { width: min(100vw, calc((100vh - var(--karak-nav-h)) * 16 / 9)); }
+body.karak-page > .lobby-shell { height: calc(100vh - var(--karak-nav-h)); }
+
+/* Scrolling pages with a padded body (bootstrap, join). */
+body.karak-padded > .karak-nav { margin: -24px -24px 16px; }

@@ -17,10 +17,16 @@ from app.routers.router_phase1_bootstrap import build_bootstrap_router
 from app.routers.router_phase2_lobby import build_lobby_router
 from app.routers.router_phase3_game import build_game_router
 from app.routers.router_phase4_results import build_results_router
+from app.routers.router_phase9_provinggrounds import build_provinggrounds_router
 from app.runtime.registry import InMemoryGameRuntimeRegistry
 from app.version import get_package_version
-from app.core.auth_dependencies import require_project_admin_claims, require_registered_project_or_api_key_access
+from app.core.auth_dependencies import (
+    require_local_server_request,
+    require_project_admin_claims,
+    require_registered_project_or_api_key_access,
+)
 from app.core.lan_config import build_advertised_origin_candidates
+from app.core.deployment_config import provinggrounds_enabled
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 STATIC_DIR = PACKAGE_ROOT / "static"
@@ -154,6 +160,12 @@ def build_karak_router_bundle(
         ),
         dependencies=api_auth_dependencies,
     )
+    # A single-user developer tool: this machine only, and not on a central host at all.
+    if provinggrounds_enabled(frontend_deployment_mode):
+        router.include_router(
+            build_provinggrounds_router(),
+            dependencies=[Depends(require_local_server_request), *api_auth_dependencies],
+        )
     router.include_router(build_ops_router(ops_app), dependencies=admin_auth_dependencies)
 
     return router
