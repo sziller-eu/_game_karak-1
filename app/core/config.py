@@ -51,6 +51,9 @@ SKILL_RULES = {"skill_acr_02": {"total_of_actions_override": 8},
                "skill_wiz_02": {"allow_blink_discovered_only": True},
                "skill_bea_01": {"allow_in_arena_pvp": False},
                "skill_bea_02": {"allow_wounded_only": True},
-               "skill_bar_02": {"dmg_groups": {0: [5], 1: [4, 3], 2: [2, 1]}}}
+               "skill_bar_02": {"dmg_groups": {0: [5], 1: [4, 3], 2: [2, 1]}},
+               # Skin of Steel: a fight lost by this much strength or less costs no HP.
+               # A tie lost to the Thief's Backstab is a loss by 0.
+               "skill_alc_01": {"ignore_loss_up_to": 2}}
 
 ALLOW_FIGHT_RETOSS_FOR_TESTING = True

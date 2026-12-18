@@ -65,7 +65,9 @@ def test_a_rule_that_is_broken_is_reported(monkeypatch):
     assert any("monster dies" in rule for rule, _ in failed(result))
 
 
-@pytest.mark.parametrize("locks", [{"kind": "monster"}, {"kind": "arena", "opponent": "barbarian"}])
+@pytest.mark.parametrize("locks", [{"kind": "monster"}, {"kind": "arena"},
+                                   {"kind": "arena", "opponent": "warrior"},
+                                   {"kind": "arena", "profession": "thief", "opponent": "alchemist"}])
 def test_random_fights_follow_the_rules(locks):
     report = generate.batch(300, 11, locks)
 

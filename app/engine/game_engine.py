@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.core.config import GENERAL, PLAYER_FEATURES, TURN_RULES, SKILL_RULES, GAME_MECHANICS
 from app.domain.character_catalog import SKILL_CATALOG
+from contextlib import contextmanager
 from typing import Dict, Optional, Literal, Any
 
 import copy
@@ -26,6 +27,7 @@ from app.engine.constants import DIRECTION, DIR_ORDER, TeleportKind, ActionPrice
 from app.engine.utils.directions import direction_to_delta, opposite, rotate_doors_clockwise, ensure_doors_typed
 from app.engine.fight_engine import (resolve_fight_state,
                                  resolve_arena_pvp_fight_state,
+                                 decide_arena_outcome,
                                  start_entity_fight_state,
                                  start_arena_pvp_fight_state,
                                  commit_fight_role,
@@ -144,6 +146,9 @@ class DungeonGraph:
         self.teleport_tiles: dict[tuple[int, int], int] = {}
 
         self.current_fight_state: Optional[FightState] = None
+
+        # Off-turn Warriors waiting for a fight's damage to finish; None outside a fight.
+        self._deferred_wrr_02: Optional[list[tuple]] = None
         
         # Game-end / result state
         self.game_scope: str = "game"       # "game" | "results"
@@ -965,6 +970,15 @@ class DungeonGraph:
             fight_state=self.current_fight_state,
             role=action.role,
         )
+
+        # Both Arena sides are final now: the preview can name the real winner.
+        fight_state = self.current_fight_state
+        if fight_state.context.fight_kind == "arena_pvp" and fight_state.phase == "ready":
+            self.current_fight_state = decide_arena_outcome(
+                fight_state=fight_state,
+                initiator_player=self._get_player_for_fight_role(fight_state=fight_state, role="initiator"),
+                challenged_player=self._get_player_for_fight_role(fight_state=fight_state, role="challenged"),
+            )
 
         return {
             "ok": True,
@@ -3124,22 +3138,35 @@ class DungeonGraph:
         hp_after = player.hp
 
         # A Warrior knocked out off turn gets no say: the skill runs by itself, so
-        # nothing is left pending for anyone to answer.
-        off_turn_reaction = self._maybe_auto_resolve_wrr_02_off_turn(
-            player=player,
-            hp_before=hp_before,
-            hp_after=hp_after,
-            source=source,
+        # nothing is left pending for anyone to answer. During a fight it waits until
+        # all of the fight's damage has landed (see _wrr_02_after_all_damage).
+        wait_for_all_damage = (
+                self._deferred_wrr_02 is not None
+                and hp_before > 0
+                and hp_after <= 0
+                and self._player_has_available_skill_wrr_02(player)
+                and player.player_id != self.ensure_turn_active().owner_player_id
         )
 
-        ko_reaction = None if off_turn_reaction else self._maybe_enter_wrr_02_ko_reaction(
-            player=player,
-            hp_before=hp_before,
-            hp_after=hp_after,
-            source=source,
-        )
+        off_turn_reaction = None
+        ko_reaction = None
 
-        return {
+        if not wait_for_all_damage:
+            off_turn_reaction = self._maybe_auto_resolve_wrr_02_off_turn(
+                player=player,
+                hp_before=hp_before,
+                hp_after=hp_after,
+                source=source,
+            )
+            if not off_turn_reaction:
+                ko_reaction = self._maybe_enter_wrr_02_ko_reaction(
+                    player=player,
+                    hp_before=hp_before,
+                    hp_after=hp_after,
+                    source=source,
+                )
+
+        result = {
             "player_id": player.player_id,
             "source": source,
             "delta": delta,
@@ -3150,6 +3177,34 @@ class DungeonGraph:
             # True even when a skill revives the player right away.
             "knocked_out": hp_before > 0 and hp_after <= 0,
         }
+
+        if wait_for_all_damage:
+            self._deferred_wrr_02.append((player, hp_before, source, result))
+
+        return result
+
+    @contextmanager
+    def _wrr_02_after_all_damage(self):
+        """
+        Apply a fight's damage first, then run off-turn Warrior skills.
+
+        Without this a Warrior knocked out by the lost fight would be healed and then
+        hit by their own Poison Bomb.
+        """
+        self._deferred_wrr_02 = []
+        try:
+            yield
+            waiting = self._deferred_wrr_02
+        finally:
+            self._deferred_wrr_02 = None
+
+        for player, hp_before, source, result in waiting:
+            result["ko_auto_reaction"] = self._maybe_auto_resolve_wrr_02_off_turn(
+                player=player,
+                hp_before=hp_before,
+                hp_after=player.hp,
+                source=source,
+            )
     
     def _select_karak_target_player(self) -> Optional[Player]:
         """
@@ -3724,18 +3779,18 @@ class DungeonGraph:
         if outcome is None:
             raise ValueError("Resolved fight has no outcome.")
 
-        hp_consequence = self._apply_fight_hp_consequences(
-            player=active,
-            fight_state=fight_state,
-            outcome=outcome,
-        )
+        with self._wrr_02_after_all_damage():
+            hp_consequence = self._apply_fight_hp_consequences(
+                player=active,
+                fight_state=fight_state,
+                outcome=outcome,
+            )
+            p_bomb_consequence = self._apply_p_bomb_blast_consequences(
+                player=active,
+                fight_state=fight_state,
+            )
 
         ko_reaction = hp_consequence.get("ko_reaction")
-
-        p_bomb_consequence = self._apply_p_bomb_blast_consequences(
-            player=active,
-            fight_state=fight_state,
-        )
 
         if p_bomb_consequence.get("ko_reaction") and not ko_reaction:
             ko_reaction = p_bomb_consequence["ko_reaction"]
@@ -4405,29 +4460,28 @@ class DungeonGraph:
         if outcome is None:
             raise ValueError("Resolved Arena PvP fight has no outcome.")
 
-        hp_consequence = self._apply_arena_pvp_hp_consequences(
-            fight_state=fight_state,
-            outcome=outcome,
-            initiator=initiator,
-            challenged=challenged,
-        )
+        with self._wrr_02_after_all_damage():
+            hp_consequence = self._apply_arena_pvp_hp_consequences(
+                fight_state=fight_state,
+                outcome=outcome,
+                initiator=initiator,
+                challenged=challenged,
+            )
+            initiator_p_bomb = self._apply_p_bomb_blast_consequences_for_role(
+                player=initiator,
+                fight_state=fight_state,
+                role="initiator",
+            )
+            challenged_p_bomb = self._apply_p_bomb_blast_consequences_for_role(
+                player=challenged,
+                fight_state=fight_state,
+                role="challenged",
+            )
 
         ko_reaction = hp_consequence.get("ko_reaction")
 
-        initiator_p_bomb = self._apply_p_bomb_blast_consequences_for_role(
-            player=initiator,
-            fight_state=fight_state,
-            role="initiator",
-        )
-
         if initiator_p_bomb.get("ko_reaction") and not ko_reaction:
             ko_reaction = initiator_p_bomb["ko_reaction"]
-
-        challenged_p_bomb = self._apply_p_bomb_blast_consequences_for_role(
-            player=challenged,
-            fight_state=fight_state,
-            role="challenged",
-        )
 
         if challenged_p_bomb.get("ko_reaction") and not ko_reaction:
             ko_reaction = challenged_p_bomb["ko_reaction"]
@@ -5822,6 +5876,19 @@ class DungeonGraph:
             },
         }
     
+    def _skill_alc_01_ignores_loss(self, player: Player, *, lost_by: int) -> bool:
+        """
+        Does Skin of Steel spare this player the HP for a fight they lost?
+
+        ``lost_by`` is the strength difference; 0 is a tie lost to Backstab. The limit is
+        this game's SKILL_RULES["skill_alc_01"]["ignore_loss_up_to"].
+        """
+        if not player.is_skill_active("skill_alc_01"):
+            return False
+
+        rules = self.rules_skill.get("skill_alc_01") or SKILL_RULES["skill_alc_01"]
+        return lost_by <= int(rules["ignore_loss_up_to"])
+
     def _apply_fight_hp_consequences(
             self,
             *,
@@ -5841,7 +5908,7 @@ class DungeonGraph:
             This applies regardless of win/loss/tie.
 
         - skill_alc_01:
-            If player loses by 1 or 2 strength, the normal entity-damage HP loss is cancelled.
+            A loss within SKILL_RULES' limit cancels the normal entity-damage HP loss.
             It does NOT cancel voluntary costs such as skill_wlk_01.
 
         Returns a diagnostic dictionary for API/debug visibility.
@@ -5898,54 +5965,24 @@ class DungeonGraph:
                     "entity_sort": entity_sort,
                 })
 
-                # --------------------------------------------------
-                # skill_alc_01:
-                # loss by 1 or 2 causes no entity-damage HP loss
-                # --------------------------------------------------
-                if player.is_skill_active("skill_alc_01"):
-                    strength_diff = (
-                            fight_state.prediction.initiator_total
-                            - fight_state.prediction.challenged_total
-                    )
-
-                    if 1 <= strength_diff <= 2:
-                        entity_damage_delta = 0
-
-                        hp_effects[-1]["delta"] = 0
-                        hp_effects[-1]["cancelled"] = True
-                        hp_effects[-1]["cancelled_by"] = "skill_alc_01"
-                        hp_effects[-1]["strength_diff"] = strength_diff
-
-                        hp_effects.append({
-                            "kind": "skill_modifier",
-                            "skill_id": "skill_alc_01",
-                            "delta": 0,
-                            "reason": "Loss by 1 or 2 does not cause entity-damage HP loss.",
-                        })
-
-            # --------------------------------------------------
-            # skill_alc_01:
-            # loss by 1 or 2 causes no entity-damage HP loss
-            # --------------------------------------------------
-            if player.is_skill_active("skill_alc_01"):
-                strength_diff = (
+                lost_by = (
                         fight_state.prediction.initiator_total
                         - fight_state.prediction.challenged_total
                 )
 
-                if 1 <= strength_diff <= 2:
+                if self._skill_alc_01_ignores_loss(player, lost_by=lost_by):
                     entity_damage_delta = 0
 
                     hp_effects[-1]["delta"] = 0
                     hp_effects[-1]["cancelled"] = True
                     hp_effects[-1]["cancelled_by"] = "skill_alc_01"
-                    hp_effects[-1]["strength_diff"] = strength_diff
+                    hp_effects[-1]["strength_diff"] = lost_by
 
                     hp_effects.append({
                         "kind": "skill_modifier",
                         "skill_id": "skill_alc_01",
                         "delta": 0,
-                        "reason": "Loss by 1 or 2 does not cause entity-damage HP loss.",
+                        "reason": "Skin of Steel: a narrow loss causes no entity-damage HP loss.",
                     })
 
         total_delta += entity_damage_delta
@@ -5998,7 +6035,7 @@ class DungeonGraph:
         - If challenged wins, initiator loses 1 HP.
         - Warlock sacrifice applies to the side that selected it.
         - Alchemist skill_alc_01 may cancel that player's normal loss damage
-          if the strength difference is 1 or 2.
+          if the loss is within SKILL_RULES' limit.
         """
         initiator_hp_before = initiator.hp
         challenged_hp_before = challenged.hp
@@ -6032,27 +6069,26 @@ class DungeonGraph:
                 "cancelled": False,
             }
 
-            if initiator.is_skill_active("skill_alc_01"):
-                strength_diff = (
-                        fight_state.prediction.challenged_total
-                        - fight_state.prediction.initiator_total
-                )
+            strength_diff = (
+                    fight_state.prediction.challenged_total
+                    - fight_state.prediction.initiator_total
+            )
 
-                if 1 <= strength_diff <= 2:
-                    normal_damage_delta = 0
-                    effect["delta"] = 0
-                    effect["cancelled"] = True
-                    effect["cancelled_by"] = "skill_alc_01"
-                    effect["strength_diff"] = strength_diff
+            if self._skill_alc_01_ignores_loss(initiator, lost_by=strength_diff):
+                normal_damage_delta = 0
+                effect["delta"] = 0
+                effect["cancelled"] = True
+                effect["cancelled_by"] = "skill_alc_01"
+                effect["strength_diff"] = strength_diff
 
-                    effects.append({
-                        "kind": "skill_modifier",
-                        "role": "initiator",
-                        "player_id": initiator.player_id,
-                        "skill_id": "skill_alc_01",
-                        "delta": 0,
-                        "reason": "Loss by 1 or 2 does not cause normal Arena HP loss.",
-                    })
+                effects.append({
+                    "kind": "skill_modifier",
+                    "role": "initiator",
+                    "player_id": initiator.player_id,
+                    "skill_id": "skill_alc_01",
+                    "delta": 0,
+                    "reason": "Skin of Steel: a narrow loss causes no normal Arena HP loss.",
+                })
 
             initiator_delta += normal_damage_delta
             effects.append(effect)
@@ -6069,27 +6105,26 @@ class DungeonGraph:
                 "cancelled": False,
             }
 
-            if challenged.is_skill_active("skill_alc_01"):
-                strength_diff = (
-                        fight_state.prediction.initiator_total
-                        - fight_state.prediction.challenged_total
-                )
+            strength_diff = (
+                    fight_state.prediction.initiator_total
+                    - fight_state.prediction.challenged_total
+            )
 
-                if 1 <= strength_diff <= 2:
-                    normal_damage_delta = 0
-                    effect["delta"] = 0
-                    effect["cancelled"] = True
-                    effect["cancelled_by"] = "skill_alc_01"
-                    effect["strength_diff"] = strength_diff
+            if self._skill_alc_01_ignores_loss(challenged, lost_by=strength_diff):
+                normal_damage_delta = 0
+                effect["delta"] = 0
+                effect["cancelled"] = True
+                effect["cancelled_by"] = "skill_alc_01"
+                effect["strength_diff"] = strength_diff
 
-                    effects.append({
-                        "kind": "skill_modifier",
-                        "role": "challenged",
-                        "player_id": challenged.player_id,
-                        "skill_id": "skill_alc_01",
-                        "delta": 0,
-                        "reason": "Loss by 1 or 2 does not cause normal Arena HP loss.",
-                    })
+                effects.append({
+                    "kind": "skill_modifier",
+                    "role": "challenged",
+                    "player_id": challenged.player_id,
+                    "skill_id": "skill_alc_01",
+                    "delta": 0,
+                    "reason": "Skin of Steel: a narrow loss causes no normal Arena HP loss.",
+                })
 
             challenged_delta += normal_damage_delta
             effects.append(effect)

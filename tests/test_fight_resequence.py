@@ -341,3 +341,161 @@ def test_a_challenged_winner_who_stays_conscious_may_still_steal(monkeypatch):
 
     assert result["outcome"] == "challenged_win"
     assert graph.turn_state.mode == "awaiting_arena_loot_choice"
+
+
+# ------------------------------- a Warrior is revived only after all of the damage
+
+def arena_lost_with_own_bomb(monkeypatch, *, challenged_hp):
+    """Player 2 (Warrior) throws a Poison Bomb and still loses the Arena to player 1."""
+    graph, me, tile = make_game("barbarian", [], hp=5)
+    tile.entity_id = tile.entity_hp = None
+    tile.feature = "arena"
+    warrior = graph._find_player_by_player_id(2)
+    warrior.skills = set(WARRIOR)
+    warrior.set_hp(challenged_hp)
+    warrior.inventory.scroll_slots[0] = "p_bomb"
+    graph.turn_state.mode = "awaiting_arena_target_choice"
+    graph.turn_state.pending_arena_pvp = {"triggered_by_player_id": 1, "tile_x": 1, "tile_y": 0}
+
+    dice = iter((6, 6, 1, 1))                                      # 12 against 4
+    monkeypatch.setattr(fsb.random, "randint", lambda a, b: next(dice))
+    graph.choose_arena_opponent(2)
+    graph.toss_current_fight(role="initiator")
+    graph.execute_runtime_action(CommitFightRoleFreeAction(role="initiator"))
+    graph.toss_current_fight(role="challenged")
+    graph.toggle_current_fight_scroll("scroll_0", role="challenged")
+    graph.execute_runtime_action(CommitFightRoleFreeAction(role="challenged"))
+    return warrior, graph.resolve_current_fight()
+
+
+@pytest.mark.parametrize("hp", [1, 2, 3])
+def test_a_warrior_knocked_out_by_a_loss_and_his_own_bomb_ends_on_full_hp(monkeypatch, hp):
+    # -1 for the loss, -2 for the bomb: whichever of the two takes the last HP, the
+    # skill comes after both.
+    warrior, result = arena_lost_with_own_bomb(monkeypatch, challenged_hp=hp)
+
+    assert result["outcome"] == "initiator_win"
+    assert warrior.hp == warrior.max_hp
+    assert (warrior.x, warrior.y) == (0, 0)
+
+
+# ---------------- Backstab: a tie is the Thief's win, decided after every number is in
+
+def assert_thief_wins_a_level_fight(prediction_or_fight, role):
+    prediction = prediction_or_fight["prediction"]
+    assert prediction["initiator_total"] == prediction["challenged_total"]      # no point added
+    assert prediction["raw_outcome"] == "draw"
+    assert prediction["predicted_outcome"] == f"{role}_win"
+
+
+def thief_against_a_rat(monkeypatch, dice, *, skills=("skill_thi_01",), scroll=None):
+    graph, me, tile = make_game("thief", list(skills), hp=5)                    # Rat: 5
+    me.inventory.scroll_slots[0] = scroll
+    values = iter(dice)
+    monkeypatch.setattr(fsb.random, "randint", lambda a, b: next(values))
+    graph.start_entity_fight_on_current_tile()
+    graph.toss_current_fight()
+    return graph, tile
+
+
+def current(graph):
+    return graph.current_fight_state.to_dict()
+
+
+def test_a_tie_is_won_by_the_thief_without_any_extra_point(monkeypatch):
+    graph, tile = thief_against_a_rat(monkeypatch, (2, 3))
+
+    assert_thief_wins_a_level_fight(current(graph), "challenged")
+    result = graph.resolve_current_fight()
+
+    assert result["outcome"] == "challenged_win" and tile.entity_id is None
+
+
+def test_the_winner_follows_every_scroll_switched_on_or_off(monkeypatch):
+    graph, tile = thief_against_a_rat(monkeypatch, (2, 2), scroll="fireball")    # 4, then 5
+
+    assert current(graph)["prediction"]["predicted_outcome"] == "initiator_win"
+    graph.toggle_current_fight_scroll("scroll_0")
+    assert_thief_wins_a_level_fight(current(graph), "challenged")
+    graph.toggle_current_fight_scroll("scroll_0")
+    assert current(graph)["prediction"]["predicted_outcome"] == "initiator_win"
+
+
+def test_the_winner_follows_a_reroll(monkeypatch):
+    graph, tile = thief_against_a_rat(monkeypatch, (1, 1, 2, 3),
+                                      skills=("skill_thi_01", "skill_wrr_01"))
+
+    graph.reroll_current_fight_both_dice("skill_wrr_01")
+
+    assert_thief_wins_a_level_fight(current(graph), "challenged")
+
+
+@pytest.mark.parametrize("thief_role", ["initiator", "challenged"])
+def test_the_arena_names_the_thief_as_winner_as_soon_as_both_sides_are_final(monkeypatch, thief_role):
+    graph, me, tile = make_game("barbarian", [], hp=5)
+    tile.entity_id = tile.entity_hp = None
+    tile.feature = "arena"
+    other = graph._find_player_by_player_id(2)
+    me.skills, other.skills = set(), set()
+    (me if thief_role == "initiator" else other).skills = {"skill_thi_01"}
+    other.set_hp(5)
+    graph.turn_state.mode = "awaiting_arena_target_choice"
+    graph.turn_state.pending_arena_pvp = {"triggered_by_player_id": 1, "tile_x": 1, "tile_y": 0}
+    dice = iter((3, 4, 3, 4))
+    monkeypatch.setattr(fsb.random, "randint", lambda a, b: next(dice))
+    graph.choose_arena_opponent(2)
+
+    for role in ("initiator", "challenged"):
+        graph.toss_current_fight(role=role)
+        graph.execute_runtime_action(CommitFightRoleFreeAction(role=role))
+
+    assert_thief_wins_a_level_fight(current(graph), thief_role)
+    result = graph.resolve_current_fight()
+    assert result["outcome"] == f"{thief_role}_win"
+
+
+# ---------------- Skin of Steel: the limit comes from SKILL_RULES
+
+def alchemist_against_a_rat(monkeypatch, dice, *, limit=None):
+    graph, me, tile = make_game("alchemist", ["skill_alc_01"], hp=5)            # Rat: 5
+    if limit is not None:
+        graph.rules_skill["skill_alc_01"]["ignore_loss_up_to"] = limit
+    result = fight(graph, monkeypatch, dice)
+    assert result["outcome"] == "initiator_win"
+    # Read straight after the damage: the loser retreats onto the fountain, which heals.
+    return result["hp_consequence"]["hp_after"]
+
+
+@pytest.mark.parametrize("dice, lost_by, hp_left", [((2, 2), 1, 5), ((1, 2), 2, 5), ((1, 1), 3, 4)])
+def test_skin_of_steel_ignores_a_loss_up_to_the_limit(monkeypatch, dice, lost_by, hp_left):
+    assert alchemist_against_a_rat(monkeypatch, dice) == hp_left
+
+
+@pytest.mark.parametrize("limit, hp_left", [(0, 4), (2, 4), (3, 5)])
+def test_the_limit_can_be_changed_for_a_game(monkeypatch, limit, hp_left):
+    assert alchemist_against_a_rat(monkeypatch, (1, 1), limit=limit) == hp_left          # lost by 3
+
+
+@pytest.mark.parametrize("thief_role", ["initiator", "challenged"])
+def test_a_tie_lost_to_backstab_costs_the_alchemist_nothing(monkeypatch, thief_role):
+    graph, me, tile = make_game("barbarian", [], hp=5)
+    tile.entity_id = tile.entity_hp = None
+    tile.feature = "arena"
+    other = graph._find_player_by_player_id(2)
+    thief, alchemist = (me, other) if thief_role == "initiator" else (other, me)
+    thief.skills, alchemist.skills = {"skill_thi_01"}, {"skill_alc_01"}
+    thief.set_hp(5)
+    alchemist.set_hp(5)
+    graph.turn_state.mode = "awaiting_arena_target_choice"
+    graph.turn_state.pending_arena_pvp = {"triggered_by_player_id": 1, "tile_x": 1, "tile_y": 0}
+    dice = iter((3, 4, 3, 4))
+    monkeypatch.setattr(fsb.random, "randint", lambda a, b: next(dice))
+    graph.choose_arena_opponent(2)
+    for role in ("initiator", "challenged"):
+        graph.toss_current_fight(role=role)
+        graph.execute_runtime_action(CommitFightRoleFreeAction(role=role))
+
+    result = graph.resolve_current_fight()
+
+    assert result["outcome"] == f"{thief_role}_win"
+    assert alchemist.hp == 5

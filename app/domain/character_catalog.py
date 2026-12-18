@@ -182,8 +182,8 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "on `outcome` = 'loss' -1 or -2 strength"
-                                    "difference does not result in hp loss"},
+                     "description": "Loses no HP when losing a fight by 2"
+                                    " strength or less."},
     "skill_swo_01": {"value": 1,
                      "name": "Combat Training",
                      "scope": "combat",

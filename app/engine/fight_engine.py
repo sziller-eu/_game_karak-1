@@ -136,6 +136,41 @@ def _apply_arena_outcome_modifiers(
 
     return predicted_outcome, modifiers
 
+def decide_arena_outcome(
+    *,
+    fight_state: FightState,
+    initiator_player: Player,
+    challenged_player: Player,
+) -> FightState:
+    """
+    Who wins, decided from the sides as they stand now.
+
+    Two separate steps: first the numbers (every die, weapon, skill and scroll) give the
+    raw outcome; then rules that change who WINS without changing any number are applied
+    (skill_thi_01: a tie is a win for the Thief).
+    """
+    initiator_total = fight_state.initiator_side.total
+    challenged_total = fight_state.challenged_side.total
+
+    raw_outcome = _calc_raw_outcome(
+        initiator_total=initiator_total,
+        challenged_total=challenged_total,
+    )
+
+    predicted_outcome, modifiers = _apply_arena_outcome_modifiers(
+        raw_outcome=raw_outcome,
+        initiator_player=initiator_player,
+        challenged_player=challenged_player,
+    )
+
+    fight_state.prediction.initiator_total = initiator_total
+    fight_state.prediction.challenged_total = challenged_total
+    fight_state.prediction.raw_outcome = raw_outcome
+    fight_state.prediction.predicted_outcome = predicted_outcome
+    fight_state.prediction.outcome_modifiers = modifiers
+    return fight_state
+
+
 def _is_fight_resolvable(fight_state: FightState) -> tuple[bool, list[str]]:
     missing: list[str] = []
 
@@ -915,27 +950,15 @@ def resolve_arena_pvp_fight_state(
             f"Missing inputs: {missing_inputs}"
         )
 
-    initiator_total = fight_state.initiator_side.total
-    challenged_total = fight_state.challenged_side.total
-
-    raw_outcome = _calc_raw_outcome(
-        initiator_total=initiator_total,
-        challenged_total=challenged_total,
-    )
-
-    predicted_outcome, modifiers = _apply_arena_outcome_modifiers(
-        raw_outcome=raw_outcome,
+    decide_arena_outcome(
+        fight_state=fight_state,
         initiator_player=initiator_player,
         challenged_player=challenged_player,
     )
+    predicted_outcome = fight_state.prediction.predicted_outcome
 
-    fight_state.prediction.initiator_total = initiator_total
-    fight_state.prediction.challenged_total = challenged_total
-    fight_state.prediction.raw_outcome = raw_outcome
-    fight_state.prediction.predicted_outcome = predicted_outcome
     fight_state.prediction.is_resolvable = True
     fight_state.prediction.missing_inputs = []
-    fight_state.prediction.outcome_modifiers = modifiers
     fight_state.prediction.player_result = None
 
     fight_state.outcome = predicted_outcome

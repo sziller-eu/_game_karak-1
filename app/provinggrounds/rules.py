@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from app.core.config import SKILL_RULES
 from app.domain.game_entities import get_entity_by_id
 from app.provinggrounds.arena import FIGHT_TILE, CAME_FROM, HERO_ID, OPPONENT_ID
 
@@ -90,8 +91,9 @@ def check(session) -> list[dict[str, str]]:
             margin = abs(fight["prediction"]["initiator_total"] - fight["prediction"]["challenged_total"])
             harmless = (session.kind == "monster"
                         and get_entity_by_id(session.scenario["monster"]["id"])["sort"] == "ITM")
-            # "by 1 or 2": a draw turned into a loss by Backstab (margin 0) is not covered.
-            armoured = _active(me, "skill_alc_01", "alchemist") and 1 <= margin <= 2
+            # A narrow loss costs the Alchemist nothing; a Backstab tie is a loss by 0.
+            armoured = (_active(me, "skill_alc_01", "alchemist")
+                        and margin <= SKILL_RULES["skill_alc_01"]["ignore_loss_up_to"])
             if not harmless and not armoured:
                 cost += 1
         knocked[pid] = me["hp"] > 0 and me["hp"] - cost <= 0

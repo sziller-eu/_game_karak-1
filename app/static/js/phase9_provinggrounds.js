@@ -361,7 +361,9 @@ function draw() {
       fighterPanel(fight.initiator_side, "initiator"),
       el("div", { id: "versus" }, "VS",
         el("div", { className: "verdict", textContent: verdict
-          || (fight.prediction.is_resolvable ? "ready to resolve" : "") })),
+          || (fight.prediction.is_resolvable ? "ready to resolve" : "") }),
+        ...fight.prediction.outcome_modifiers.filter((m) => m.applied).map((m) =>
+          el("div", { className: "where", textContent: m.label }))),
       fighterPanel(fight.challenged_side, "challenged"));
   }
   drawActions();
