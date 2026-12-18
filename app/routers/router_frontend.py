@@ -206,6 +206,15 @@ def build_frontend_router(
         return _serve_template(request, "phase4_results.html", area="results")
 
     @router.get(
+        "/phase5",
+        response_class=HTMLResponse,
+        summary="Character editor page",
+        description="Builds the custom hero of a game before it starts.",
+    )
+    def serve_phase5(request: Request):
+        return _serve_template(request, "phase5_charactereditor.html", area="charactereditor")
+
+    @router.get(
         "/phase9",
         response_class=HTMLResponse,
         summary="Proving grounds page",

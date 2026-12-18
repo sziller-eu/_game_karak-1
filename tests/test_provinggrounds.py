@@ -109,12 +109,12 @@ def test_the_game_app_serves_the_page_and_runs_a_fight(monkeypatch):
     assert bad.status_code == 400
 
 
-@pytest.mark.parametrize("page", ["/phase1", "/join", "/phase2", "/phase3", "/phase4", "/phase9"])
+@pytest.mark.parametrize("page", ["/phase1", "/join", "/phase2", "/phase3", "/phase4", "/phase5", "/phase9"])
 def test_every_page_has_the_navigation_bar(monkeypatch, page):
     html = client_for(monkeypatch).get(page).text
 
     assert 'class="karak-nav"' in html
-    for path in ("/phase1", "/phase2", "/phase3", "/phase4", "/phase9"):
+    for path in ("/phase1", "/phase2", "/phase3", "/phase4", "/phase5", "/phase9"):
         assert f'href="{path}"' in html
 
 

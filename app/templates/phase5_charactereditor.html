@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Karak - Hero Editor</title>
+    <link href="{{ karak_static_url }}/favicon.ico" rel="icon">
+    <link href="{{ karak_static_url }}/css/phase5_charactereditor.css?v={{ karak_asset_version }}" rel="stylesheet">
+    <link href="{{ karak_static_url }}/css/karak_nav.css?v={{ karak_asset_version }}" rel="stylesheet">
+</head>
+<body class="karak-page editor-page">
+
+{% include "_karak_nav.html" %}
+<div class="karak-shell editor-shell">
+
+    <header class="editor-header">Karak - Hero Editor</header>
+
+    <main class="editor-main">
+        <aside class="hero-panel">
+            <img id="hero-image" alt="">
+            <div class="hero-name" id="hero-name"></div>
+            <div id="hero-picks"></div>
+            <div class="points" id="points"></div>
+            <div class="editor-buttons">
+                <button id="save-btn" disabled>Save hero</button>
+                <button id="remove-btn" hidden>Remove hero</button>
+                <button id="lobby-btn">To the lobby</button>
+            </div>
+            <div class="editor-message" id="editor-message"></div>
+        </aside>
+
+        <section class="skill-grid" id="skill-grid"></section>
+    </main>
+
+</div>
+
+<script>
+    window.KARAK_BASE_URL = "{{ karak_base_url }}";
+    window.KARAK_STATIC_URL = "{{ karak_static_url }}";
+    window.KARAK_ADVERTISED_ORIGIN = "{{ karak_advertised_origin }}";
+    window.KARAK_DEPLOYMENT_MODE = "{{ karak_deployment_mode }}";
+    {% if karak_local_dev_jwt %}
+    window.KARAK_LOCAL_DEV_JWT = "{{ karak_local_dev_jwt }}";
+    {% endif %}
+</script>
+{% if karak_include_shmc_auth_script %}
+<script src="/js/shmc_auth.js"></script>
+{% endif %}
+<script src="{{ karak_static_url }}/js/karak_game_context.js?v={{ karak_asset_version }}"></script>
+<script src="{{ karak_static_url }}/js/karak_auth.js?v={{ karak_asset_version }}"></script>
+<script src="{{ karak_static_url }}/js/phase5_charactereditor.js?v={{ karak_asset_version }}"></script>
+</body>

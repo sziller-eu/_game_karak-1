@@ -1,14 +1,14 @@
 // ============================================================
 // Area navigation bar
 // ============================================================
-// Lobby, Game and Results belong to a game. Without one they would only bounce back to
+// Hero Editor, Lobby, Game and Results belong to a game. Without one they would only bounce back to
 // the bootstrap page, so they are greyed out. With one, plain links are enough: each
 // page reads the stored game context and moves on to wherever the game really is.
 
 (function () {
     "use strict";
 
-    const NEEDS_GAME = ["lobby", "game", "results"];
+    const NEEDS_GAME = ["charactereditor", "lobby", "game", "results"];
     const links = Array.from(document.querySelectorAll(".karak-nav a"));
 
     function hasGame() {

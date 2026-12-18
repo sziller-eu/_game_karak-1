@@ -10,6 +10,7 @@ from app.domain.character_catalog import (
     build_character_classes_resolved,
     get_skill_ids_for_profession,
 )
+from app.domain.character_editor import CUSTOM_PROFESSION, check_custom_skills, custom_hero_entry
 
 
 LOBBY_COLOR_POOL: list[str] = [
@@ -117,6 +118,9 @@ class LobbyState:
     # Deleting a player would allow id reuse and corrupt selection/remove logic.
     next_player_nr: int = 1
 
+    # The custom hero's two skills, once built in the character editor.
+    custom_skills: Optional[list[str]] = None
+
     def to_dict(self) -> dict:
         return {
             "session_id": self.session_id,
@@ -127,6 +131,7 @@ class LobbyState:
             "runtime_config": copy.deepcopy(self.runtime_config),
             "available_colors": list(LOBBY_COLOR_POOL),
             "next_player_nr": self.next_player_nr,
+            "custom_hero": custom_hero_entry(self.custom_skills) if self.custom_skills else None,
         }
 
 
@@ -318,7 +323,7 @@ class LobbyService:
                 "profession": p.profession,
                 "character_name": p.character_name,
                 "color": p.color,
-                "skills": get_skill_ids_for_profession(p.profession) if p.profession else [],
+                "skills": self._skills_for(p.profession) if p.profession else [],
             })
 
         return {
@@ -440,7 +445,32 @@ class LobbyService:
     # -------------------------------------------------------------------------
 
     def get_character_catalog(self):
-        return build_character_classes_resolved()
+        classes = build_character_classes_resolved()
+        if self.state is not None and self.state.custom_skills:
+            classes.append(custom_hero_entry(self.state.custom_skills))
+        return classes
+
+    def _skills_for(self, profession: str) -> list[str]:
+        if profession == CUSTOM_PROFESSION:
+            return list(self.state.custom_skills or [])
+        return get_skill_ids_for_profession(profession)
+
+    def set_custom_hero(self, skill_ids: list[str]) -> dict:
+        if self.state is None:
+            raise ValueError("Lobby is not initialized.")
+
+        self.state.custom_skills = check_custom_skills(skill_ids)
+        return self.state.to_dict()
+
+    def remove_custom_hero(self) -> dict:
+        if self.state is None:
+            raise ValueError("Lobby is not initialized.")
+
+        self.state.custom_skills = None
+        for player in self.state.players:
+            if player.profession == CUSTOM_PROFESSION:
+                player.profession = None
+        return self.state.to_dict()
 
     def assign_profession(self, player_id: str, profession: str) -> dict:
         if self.state is None:
@@ -461,6 +491,8 @@ class LobbyService:
             for c in CHARACTER_CLASSES
             if c.get("selectable", True)
         }
+        if self.state.custom_skills:
+            valid.add(CUSTOM_PROFESSION)
 
         if cleaned_profession not in valid:
             raise ValueError("Invalid profession.")

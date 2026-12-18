@@ -63,4 +63,9 @@ LOBBY_RULES = {"GENERAL": ["room_x_karak_limit", "curse_room_triggers",
                            "game_mode", "game_mode_details"],
                "SKILL_RULES": ["skill_bea_01", "skill_bea_02", "skill_bar_02", "skill_alc_01"]}
 
+# The character editor: what the two skills of a custom hero must satisfy. Fundamental.
+CHARACTER_EDITOR_RULES = {"number_of_skills": 2,
+                          "max_points": 3,          # a skill is worth 1 or 2 (its "value")
+                          "max_per_scope": 1}       # one fight skill, one movement skill
+
 ALLOW_FIGHT_RETOSS_FOR_TESTING = True

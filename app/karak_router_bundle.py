@@ -15,6 +15,7 @@ from app.routers.router_game_sessions import build_game_sessions_router
 from app.routers.router_ops import build_health_router, build_ops_router
 from app.routers.router_phase1_bootstrap import build_bootstrap_router
 from app.routers.router_phase2_lobby import build_lobby_router
+from app.routers.router_phase5_charactereditor import build_charactereditor_router
 from app.routers.router_phase3_game import build_game_router
 from app.routers.router_phase4_results import build_results_router
 from app.routers.router_phase9_provinggrounds import build_provinggrounds_router
@@ -143,6 +144,10 @@ def build_karak_router_bundle(
     )
     router.include_router(
         build_lobby_router(services.runtime_registry),
+        dependencies=api_auth_dependencies,
+    )
+    router.include_router(
+        build_charactereditor_router(services.runtime_registry),
         dependencies=api_auth_dependencies,
     )
     router.include_router(

@@ -102,7 +102,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "Gains +1 strength against entity NOT"
+                     "description": "Gains +1 strength against entity NOT "
                                     "having been revealed in her current move."},
     "skill_bat_01": {"value": 2,
                      "name": "Sword Master",
@@ -116,7 +116,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "May place knives into scroll slots and"
+                     "description": "May place knives into scroll slots and "
                                     "use them without consuming."},
     "skill_bar_01": {"value": 2,
                      "name": "Berserk",
@@ -126,14 +126,14 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "awaiting_heal_choice",
                      "reset_mode": "after_heal_resolution",
                      "requires_confirmation": True,
-                     "description": "Gets +1/+2/ strength at 4-3 / 2-1 HP resp."
+                     "description": "Gets +1/+2/ strength at 4-3 / 2-1 HP resp. "
                                     "May decide his resulting HP on healing"},
     "skill_pri_01": {"value": 2,
                      "name": "Dual Attack",
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "May re-roll one die and"
+                     "description": "May re-roll one die and "
                                     "must accept the second result."},
     "skill_ran_01": {"value": 2,
                      "name": "Bear attack",
@@ -146,7 +146,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "May re-roll both dice together."
+                     "description": "May re-roll both dice together. "
                                     "Must use the new result."},
     # ----------------------------------------------------------------------
     "skill_wiz_01": {"value": 1,
@@ -154,28 +154,28 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "Does not consume fireball and/or fist"
+                     "description": "Does not consume fireball and/or fist "
                                     "scolls in combat when boni applied"},
     "skill_thi_01": {"value": 1,
                      "name": "Backstab",
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "In Combat `outcome` = 'tie' turns"
+                     "description": "In Combat `outcome` = 'tie' turns "
                                     "into `outcome` = 'win'"},
     "skill_wlk_01": {"value": 1,
                      "name": "Sacrifice",
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "In conbat may sacrifice 1 HP for"
+                     "description": "In conbat may sacrifice 1 HP for "
                                     "+1 strength. May loose consciousness."},
     "skill_ora_01": {"value": 1,
                      "name": "Farseeing",
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "If Combat happens in 1st Action in turn,"
+                     "description": "If Combat happens in 1st Action in turn, "
                                     "or outside his turn, +1 Strength"},
     "skill_alc_01": {"value": 1,
                      "name": "Skin of Steel",
@@ -189,14 +189,14 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "In combat: recursively re-roll any"
+                     "description": "In combat: recursively re-roll any "
                                     "dice showing 1."},
     "skill_sco_01": {"value": 1,
                      "name": "Critical Hit",
                      "scope": "combat",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "tosses with 0 or 1 difference between"
+                     "description": "tosses with 0 or 1 difference between "
                                     "dice values: receive +2 strenght"},
 
     # ======================================================================
@@ -209,8 +209,8 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "reset_mode": "after_use",
                      "requires_target": "player",
                      "requires_confirmation": True,
-                     "description": "Once per turn may teleport to and"
-                                    "heal an injured player +1 HP."
+                     "description": "Once per turn may teleport to and "
+                                    "heal an injured player +1 HP. "
                                     "Costs 1 Action"},
 
     "skill_bat_02": {"value": 1,
@@ -222,7 +222,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "reset_mode": "after_use",
                      "requires_target": "entity_tile",
                      "requires_confirmation": True,
-                     "description": "May teleport onto a revealed entity"
+                     "description": "May teleport onto a revealed entity "
                                     "then fight it. Costs ALL Actions."},
 
     "skill_acr_02": {"value": 1,
@@ -233,7 +233,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "turn_start_only",
                      "freeze_mode": "after_first_action",
                      "reset_mode": "turn_end",
-                     "description": "May move up to 8 tiles per turn"
+                     "description": "May move up to 8 tiles per turn "
                                     "on discovered tiles."},
 
     "skill_bar_02": {"value": 1,
@@ -241,9 +241,9 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "scope": "move",
                      "active": False,
                      "ui_control": "passive",
-                     "description": "after combat player may decide not to"
-                                    "enter ItemPickUp(TurnEndingFreeAction),"
-                                    "thus he may continue his turn"
+                     "description": "after combat player may decide not to "
+                                    "enter ItemPickUp(TurnEndingFreeAction), "
+                                    "thus he may continue his turn "
                                     "(if sufficient Actions left)."},
 
     "skill_pri_02": {"value": 1,
@@ -254,15 +254,15 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "while_standing_on_entity",
                      "freeze_mode": "after_fight_start_or_leave_tile",
                      "reset_mode": "after_resolution",
-                     "description": "Does not have to fight a entity if"
-                                    "she has at least an Action left,"
-                                    "but may not end her turn on a entity,"
+                     "description": "Does not have to fight a entity if "
+                                    "she has at least an Action left, "
+                                    "but may not end her turn on a entity, "
                                     "so following her 4th action"
                                     " - if she lands on a entity - "
-                                    "she must fight it:"
-                                    "if `outcome` = 'loss' or 'tie',"
-                                    "has to move back to the last valid tile."
-                                    "For every entity she skips she must"
+                                    "she must fight it: "
+                                    "if `outcome` = 'loss' or 'tie', "
+                                    "has to move back to the last valid tile. "
+                                    "For every entity she skips she must "
                                     "subtract 1 HP!"},
 
     "skill_ran_02": {"value": 1,
@@ -273,7 +273,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "always",
                      "freeze_mode": "consumed_by_next_action",
                      "reset_mode": "after_peek_or_other_action",
-                     "description": "For 1 move may peek to discover an"
+                     "description": "For 1 move may peek to discover an "
                                     "adjacent tile without entering it."},
 
     "skill_wrr_02": {"value": 1,
@@ -285,7 +285,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "reset_mode": "after_use",
                      "requires_target": "fountain",
                      "requires_confirmation": True,
-                     "description": "Upon death, teleports to a fountain:"
+                     "description": "Upon death, teleports to a fountain: "
                                     "effectively ending *Turn* on fountain"},
 
     # ----------------------------------------------------------------------
@@ -296,7 +296,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "ui_control": "toggle",
                      "availability_mode": "always",
                      "reset_mode": "turn_end",
-                     "description": "May blink through walls to previously"
+                     "description": "May blink through walls to previously "
                                     "discovered adjacent tile. Costs 1 Action"},
 
     "skill_wlk_02": {"value": 2,
@@ -308,7 +308,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "reset_mode": "after_use",
                      "requires_target": "player",
                      "requires_confirmation": True,
-                     "description": "Once per turn may swap places with"
+                     "description": "Once per turn may swap places with "
                                     "another character. Costs ALL Actions."},
 
     "skill_thi_02": {"value": 2,
@@ -319,13 +319,13 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "while_standing_on_entity",
                      "freeze_mode": "after_fight_start_or_leave_tile",
                      "reset_mode": "after_resolution",
-                     "description": "Does not have to fight a entity if"
-                                    "she has at least an Action left,"
-                                    "but may not end her turn on a entity,"
+                     "description": "Does not have to fight a entity if "
+                                    "she has at least an Action left, "
+                                    "but may not end her turn on a entity, "
                                     "so following her 4th action"
                                     " - if she lands on a entity - "
-                                    "she must fight it:"
-                                    "if `outcome` = 'loss' or 'tie',"
+                                    "she must fight it: "
+                                    "if `outcome` = 'loss' or 'tie', "
                                     "has to move back to the last valid tile."},
 
     "skill_ora_02": {"value": 2,
@@ -336,10 +336,10 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "on_entity_draw_room",
                      "reset_mode": "after_choice",
                      "requires_confirmation": True,
-                     "description": "If Player *discovers* a tile_type='room':"
-                                    "Player draws 2 items from ENTITY_POOL"
-                                    "Populates the tile with one of his liking,"
-                                    "and puts the otherone back in the"
+                     "description": "If Player *discovers* a tile_type='room': "
+                                    "Player draws 2 items from ENTITY_POOL "
+                                    "Populates the tile with one of his liking, "
+                                    "and puts the otherone back in the "
                                     "ENTITY_POOL"},
 
     "skill_alc_02": {"value": 2,
@@ -350,7 +350,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "on_entity_draw",
                      "reset_mode": "after_draw_resolution",
                      "requires_confirmation": False,
-                     "description": "May redraw new entities during the turn"
+                     "description": "May redraw new entities during the turn "
                                     "at the cost of 1 HP each."},
 
     "skill_swo_02": {"value": 2,
@@ -361,7 +361,7 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "always",
                      "reset_mode": "after_resolution",
                      "requires_confirmation": True,
-                     "description": "If any final die in a combat is 6,"
+                     "description": "If any final die in a combat is 6, "
                                     "may use moves left after a fight "
                                     "regardless of outcome."},
     "skill_sco_02": {"value": 2,
@@ -372,9 +372,9 @@ SKILL_CATALOG: dict[str, SkillInfo] = {
                      "availability_mode": "before_action_if_private_tiles_lt_3",
                      "freeze_mode": "consumed_by_next_action",
                      "reset_mode": "after_private_draw",
-                     "description": "May pre-draw up to 3 map-tiles for 1"
-                                    "action point each, and keep these hidden."
-                                    "May chose to discover these on moving"
+                     "description": "May pre-draw up to 3 map-tiles for 1 "
+                                    "action point each, and keep these hidden. "
+                                    "May chose to discover these on moving "
                                     "into undiscovered areas"},
 }
 # end::skill_catalog[]
@@ -507,6 +507,16 @@ CHARACTER_CLASSES: list[CharacterClassInfo] = [
      "icon_path": "static/media/hero-boards/Darius-icon.png",
      "figurine_path":"static/media/hero-boards/Darius-fig.png",
      "skills": ["skill_sco_01", "skill_sco_02"]},
+
+    # The custom hero: not in the normal selection. The character editor gives it skills.
+    {"profession": "samurai",
+     "selectable": False,
+     "label": "Samurai",
+     "image_path": "static/media/hero-boards/Samurai-large.png",
+     "tableau_path": "static/media/hero-boards/Samurai-tiny.png",
+     "icon_path": "static/media/hero-boards/Samurai-icon.png",
+     "figurine_path": "static/media/hero-boards/Samurai-fig.png",
+     "skills": []},
 
     {"profession": "evil",
      "label": "Evil",

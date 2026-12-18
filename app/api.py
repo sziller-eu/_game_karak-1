@@ -58,6 +58,7 @@ Karak is a browser game and API integration package.
 - Client-only join page: `GET /join`
 - Legacy Phase 1 bootstrap: `GET /phase1`
 - Phase 2 lobby: `GET /phase2`
+- Phase 5 character editor: `GET /phase5`
 - Phase 3 game: `GET /phase3`
 - Phase 4 results: `GET /phase4`
 - Proving grounds (server machine only): `GET /phase9`

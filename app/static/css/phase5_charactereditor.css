@@ -1,0 +1,155 @@
+/* Character editor: the hero on the left, skills on two axes on the right. */
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
+
+body.karak-page {
+    font-family: monospace;
+    background: #050505;
+    color: #b8b8c4;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.editor-shell {
+    box-sizing: border-box;
+    width: min(100vw, 1440px);
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    background: #111;
+    border: 2px solid #333;
+}
+
+.editor-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid #333;
+    font-size: 20px;
+    color: #e8e8f0;
+}
+
+.editor-main {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+}
+
+.hero-panel {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    border-right: 1px solid #333;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+}
+
+.hero-panel img {
+    width: 100%;
+    border-radius: 8px;
+}
+
+.hero-name {
+    font-size: 18px;
+    color: #e8e8f0;
+}
+
+.points {
+    font-size: 16px;
+}
+
+.editor-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.editor-buttons button {
+    font: inherit;
+    padding: 8px;
+    background: #1b2a1b;
+    color: #d8ffd8;
+    border: 1px solid #55cc55;
+    cursor: pointer;
+}
+
+.editor-buttons button:disabled {
+    background: #181818;
+    color: #666;
+    border-color: #333;
+    cursor: default;
+}
+
+.editor-message {
+    color: #ffcc66;
+}
+
+/* Two axes: columns are the skill's type, rows are its value. */
+.skill-grid {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    display: grid;
+    grid-template-columns: 90px repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-content: start;
+}
+
+.axis {
+    color: #e8e8f0;
+    font-size: 16px;
+    align-self: center;
+    text-align: center;
+}
+
+.cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid #2a2a2a;
+    background: #0d0d0d;
+}
+
+.skill {
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    background: #171717;
+    border: 1px solid #3a3a3a;
+    padding: 6px 8px;
+    cursor: pointer;
+}
+
+.skill b {
+    color: #e8e8f0;
+    font-size: 14px;
+}
+
+.skill small {
+    display: block;
+    margin-top: 2px;
+    color: #8d8d9a;
+}
+
+.skill.picked {
+    background: #223322;
+    border-color: #88ff88;
+}
+
+.skill:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* The `hidden` attribute must win over any display rule. */
+[hidden] {
+    display: none !important;
+}
