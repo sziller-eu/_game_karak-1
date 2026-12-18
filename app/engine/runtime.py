@@ -361,6 +361,11 @@ class TurnState:
     fight_continue_after_item_pickup: bool = False
     fight_continue_skill_id: Optional[str] = None
 
+    # The active player was knocked out in the fight just resolved (a Warrior revived by
+    # skill_wrr_02 still counts). They keep nothing of the aftermath that needs a
+    # conscious player: once any pending curse/poison choice is made, the turn ends.
+    fight_knocked_out: bool = False
+
     def to_dict(self) -> dict:
         """=== export method ===========================================================================================
         returns dataclass as a dictionary
@@ -396,4 +401,5 @@ class TurnState:
                 ],
                 "fight_continue_after_item_pickup": self.fight_continue_after_item_pickup,
                 "fight_continue_skill_id": self.fight_continue_skill_id,
+                "fight_knocked_out": self.fight_knocked_out,
                 }

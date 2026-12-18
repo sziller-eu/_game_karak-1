@@ -3147,6 +3147,8 @@ class DungeonGraph:
             "hp_after": hp_after,
             "ko_reaction": ko_reaction,
             "ko_auto_reaction": off_turn_reaction,
+            # True even when a skill revives the player right away.
+            "knocked_out": hp_before > 0 and hp_after <= 0,
         }
     
     def _select_karak_target_player(self) -> Optional[Player]:
@@ -3621,6 +3623,7 @@ class DungeonGraph:
             turn.pending_arena_loot_choice = None
             turn.fight_continue_after_item_pickup = False
             turn.fight_continue_skill_id = None
+            turn.fight_knocked_out = False
 
         def apply_swordsman_continuation_state(*, enabled: bool) -> None:
             if enabled:
@@ -3757,36 +3760,15 @@ class DungeonGraph:
         self.current_fight_state = None
 
         # ------------------------------------------------------------------
-        # KO reaction has priority over all normal fight routing.
+        # Step 2 - the monster's side of the damage.
+        #
+        # A won fight hurts the monster whatever it cost the player: someone who
+        # knocks themselves out with their own sacrifice or bomb still wins, and the
+        # monster takes its hit. Nothing below may skip this.
         # ------------------------------------------------------------------
-        if ko_reaction:
-            return build_response(
-                status="fight_resolved_awaiting_ko_reaction",
-                ko_reaction_payload=ko_reaction,
-            )
+        knocked_out = active.hp <= 0     # also while a Warrior's reaction is pending
 
-        # ------------------------------------------------------------------
-        # If the active player became unconscious and no KO reaction intercepted,
-        # force entity-fight unconscious handling.
-        # This overrides skill_swo_02 continuation.
-        # ------------------------------------------------------------------
-        if active.hp <= 0:
-            return self._resolve_active_player_unconscious_after_entity_fight(
-                source="entity_fight_unconscious",
-                fight_dict=fight_dict,
-                outcome=outcome,
-                hp_consequence=hp_consequence,
-                p_bomb_consequence=p_bomb_consequence,
-                consumed_scrolls=consumed_scrolls,
-                action_kind=action.kind,
-            )
-
-        # ------------------------------------------------------------------
-        # Player wins the combat round:
-        # - entity takes 1 combat damage
-        # - entity dies only if HP reaches 0
-        # - if entity survives, player retreats
-        # ------------------------------------------------------------------
+        entity_damage: Optional[dict[str, Any]] = None
         if outcome == "challenged_win":
             entity_damage = self.apply_damage_to_tile_entity(
                 tile=tile,
@@ -3802,55 +3784,100 @@ class DungeonGraph:
                     f"{entity_damage.get('reason')}"
                 )
 
-            # --------------------------------------------------------------
-            # Entity survived:
-            # new generalized rule says entity keeps the tile, player retreats.
-            # --------------------------------------------------------------
-            if not entity_damage.get("destroyed"):
-                return route_retreat_after_surviving_entity(
+        entity_destroyed = bool(entity_damage and entity_damage.get("destroyed"))
+        kill_event = entity_damage.get("kill_event") if entity_destroyed else None
+
+        # ------------------------------------------------------------------
+        # Step 2.5 - what the kill leaves owed. Decided now, asked afterwards:
+        # the killer hands out the curse / poison whatever state they are in.
+        # ------------------------------------------------------------------
+        reset_post_fight_pending_state()
+
+        owed_mode: Optional[str] = None
+        owed_status: Optional[str] = None
+
+        if entity_destroyed and entity_id == "Mummy":
+            turn.pending_curse_choice = {
+                "owner_player_id": active.player_id,
+                "category": "curse",
+                "source": "Mummy",
+                "killed_entity_id": entity_id,
+                "requires_target": "player",
+            }
+            owed_mode, owed_status = "awaiting_curse_choice", "fight_resolved_awaiting_curse"
+
+        elif entity_destroyed and entity_id == "GiantSnake":
+            turn.pending_poison_choice = {
+                "owner_player_id": active.player_id,
+                "category": "poison",
+                "source": "GiantSnake",
+                "requires_target": "player_skill",
+                "killed_entity_id": entity_id,
+            }
+            owed_mode, owed_status = "awaiting_poison_choice", "fight_resolved_awaiting_poison"
+
+        # ------------------------------------------------------------------
+        # Knocked out in this fight. Everything that needs a conscious player is
+        # skipped, and that is decided here once, from this fact - not by looking at
+        # the HP again later, which a Warrior's skill will have restored.
+        #
+        # Position follows the monster alone:
+        # - it died: the player stays where they are,
+        # - it lives: the player retreats (unless a Warrior's skill moves them).
+        # ------------------------------------------------------------------
+        if knocked_out:
+            turn.fight_knocked_out = True
+
+            if ko_reaction:
+                # The Warrior's own choice comes first. The reaction handler then
+                # carries on with what is still owed and ends the turn.
+                return build_response(
+                    status="fight_resolved_awaiting_ko_reaction",
+                    include_tile=entity_destroyed,
+                    ko_reaction_payload=ko_reaction,
+                    kill_event_payload=kill_event,
                     entity_damage_payload=entity_damage,
-                    status_prefix="fight_resolved_entity_survived",
                 )
 
-            # --------------------------------------------------------------
-            # Entity destroyed:
-            # old kill / loot routing continues.
-            # The kill event is created inside apply_damage_to_tile_entity().
-            # --------------------------------------------------------------
-            kill_event = entity_damage.get("kill_event")
-
-            reset_post_fight_pending_state()
-            apply_swordsman_continuation_state(enabled=may_continue_by_swo_02)
-
-            if entity_id == "Mummy":
-                turn.pending_curse_choice = {
-                    "owner_player_id": active.player_id,
-                    "category": "curse",
-                    "source": "Mummy",
-                    "killed_entity_id": entity_id,
-                    "requires_target": "player",
-                }
-                self.set_turn_mode("awaiting_curse_choice")
-
+            if owed_mode:
+                self.set_turn_mode(owed_mode)
                 return build_response(
-                    status="fight_resolved_awaiting_curse",
+                    status=owed_status,
                     include_tile=True,
                     kill_event_payload=kill_event,
                     entity_damage_payload=entity_damage,
                 )
 
-            if entity_id == "GiantSnake":
-                turn.pending_poison_choice = {
-                    "owner_player_id": active.player_id,
-                    "category": "poison",
-                    "source": "GiantSnake",
-                    "requires_target": "player_skill",
-                    "killed_entity_id": entity_id,
-                }
-                self.set_turn_mode("awaiting_poison_choice")
+            return self._resolve_active_player_unconscious_after_entity_fight(
+                source="entity_fight_unconscious",
+                fight_dict=fight_dict,
+                outcome=outcome,
+                hp_consequence=hp_consequence,
+                p_bomb_consequence=p_bomb_consequence,
+                consumed_scrolls=consumed_scrolls,
+                action_kind=action.kind,
+                retreat=not entity_destroyed,
+                entity_damage_payload=entity_damage,
+                kill_event_payload=kill_event,
+            )
 
+        # ------------------------------------------------------------------
+        # Conscious player.
+        # ------------------------------------------------------------------
+        if outcome == "challenged_win":
+            # The monster survived: it keeps the tile, the player retreats.
+            if not entity_destroyed:
+                return route_retreat_after_surviving_entity(
+                    entity_damage_payload=entity_damage,
+                    status_prefix="fight_resolved_entity_survived",
+                )
+
+            apply_swordsman_continuation_state(enabled=may_continue_by_swo_02)
+
+            if owed_mode:
+                self.set_turn_mode(owed_mode)
                 return build_response(
-                    status="fight_resolved_awaiting_poison",
+                    status=owed_status,
                     include_tile=True,
                     kill_event_payload=kill_event,
                     entity_damage_payload=entity_damage,
@@ -4505,6 +4532,12 @@ class DungeonGraph:
         # - loser consciousness does not matter
         # - active-player KO must NOT suppress a conscious off-turn winner's loot
         # --------------------------------------------------------------
+        knocked_out_ids = self._knocked_out_player_ids(
+            hp_consequence,
+            initiator_p_bomb,
+            challenged_p_bomb,
+        )
+
         winner: Optional[Player] = None
         loser: Optional[Player] = None
         winner_can_steal = False
@@ -4519,7 +4552,9 @@ class DungeonGraph:
             if loser is None:
                 raise ValueError("Arena loser player not found.")
 
-            winner_can_steal = winner.hp > 0
+            # Decided from the fact of the knockout, not from HP now: a Warrior's
+            # skill has already restored theirs, but they were still knocked out.
+            winner_can_steal = winner.player_id not in knocked_out_ids
 
         # --------------------------------------------------------------
         # KO reaction priority.
@@ -4710,6 +4745,24 @@ class DungeonGraph:
                 "status": "ko_reaction_resolved_awaiting_arena_loot_choice",
                 "ko_reaction_result": result,
                 "arena_loot": turn.pending_arena_loot_choice,
+                "turn": self.serialize_turn_state(),
+                "players": self.serialize_players(),
+                "active_player": self.serialize_active_player(),
+            }
+
+        # What the fight they just won still owes comes before the turn ends:
+        # the Warrior hands out the curse / poison, then the turn closes (see
+        # _end_turn_if_knocked_out_in_fight).
+        if affected_is_turn_owner and (turn.pending_curse_choice or turn.pending_poison_choice):
+            turn.pending_turn_end_cause = "skill_wrr_02"
+            curse_owed = bool(turn.pending_curse_choice)
+            self.set_turn_mode("awaiting_curse_choice" if curse_owed else "awaiting_poison_choice")
+
+            return {
+                "ok": True,
+                "status": "ko_reaction_resolved_awaiting_curse" if curse_owed
+                else "ko_reaction_resolved_awaiting_poison",
+                "ko_reaction_result": result,
                 "turn": self.serialize_turn_state(),
                 "players": self.serialize_players(),
                 "active_player": self.serialize_active_player(),
@@ -5455,6 +5508,20 @@ class DungeonGraph:
             "affected_entities": [],
         }
 
+        adjacent_coords = self.get_adjacent_blast_coords(x=center_x, y=center_y)
+        result["adjacent_coords"] = [
+            {"x": x, "y": y}
+            for x, y in adjacent_coords
+        ]
+
+        # Who stands in the blast is fixed before ANY damage is applied, the bomb user's
+        # own included: a Warrior sent to the entrance by his skill - the user, or
+        # someone the blast knocked out - must not be caught a second time there.
+        in_blast = {
+            coord: self._get_players_on_tile(x=coord[0], y=coord[1])
+            for coord in adjacent_coords
+        }
+
         user_damage = self.apply_hp_delta_to_player(
             player=player,
             delta=-2,
@@ -5464,19 +5531,6 @@ class DungeonGraph:
 
         if user_damage.get("ko_reaction"):
             result["ko_reaction"] = user_damage["ko_reaction"]
-
-        adjacent_coords = self.get_adjacent_blast_coords(x=center_x, y=center_y)
-        result["adjacent_coords"] = [
-            {"x": x, "y": y}
-            for x, y in adjacent_coords
-        ]
-
-        # Who stands in the blast is fixed before anything is applied: a Warrior sent
-        # to the entrance by his own skill must not be caught a second time there.
-        in_blast = {
-            coord: self._get_players_on_tile(x=coord[0], y=coord[1])
-            for coord in adjacent_coords
-        }
 
         for ax, ay in adjacent_coords:
             tile = self.get_tile(ax, ay)
@@ -6170,6 +6224,9 @@ class DungeonGraph:
             p_bomb_consequence: dict[str, Any],
             consumed_scrolls: list[dict[str, Any]],
             action_kind: str,
+            retreat: bool = True,
+            entity_damage_payload: Optional[dict[str, Any]] = None,
+            kill_event_payload: Optional[dict[str, Any]] = None,
     ) -> dict:
         """
         Resolve generic active-player KO after a entity fight.
@@ -6177,7 +6234,8 @@ class DungeonGraph:
         Rule:
         - If active player reaches 0 HP during entity fight:
             - skill_swo_02 continuation is ignored
-            - player retreats to last_valid_safe_tile if possible
+            - player retreats to last_valid_safe_tile if possible,
+              unless the monster died: then they stay where they are
             - turn ends
 
         This is used only when no skill_wrr_02 KO reaction is pending.
@@ -6189,7 +6247,7 @@ class DungeonGraph:
 
         retreat_result = None
 
-        if turn.last_valid_safe_tile is not None:
+        if retreat and turn.last_valid_safe_tile is not None:
             try:
                 retreat_result = self._execute_retreat_turn_ending_free_action(
                     RetreatTurnEndingFreeAction()
@@ -6246,11 +6304,14 @@ class DungeonGraph:
             "hp_consequence": hp_consequence,
             "p_bomb_consequence": p_bomb_consequence,
             "consumed_scrolls": consumed_scrolls,
+            "entity_damage_consequence": entity_damage_payload,
+            "kill_event": kill_event_payload,
             "unconscious": {
                 "player_id": active.player_id,
                 "source": source,
                 "hp": active.hp,
                 "skill_swo_02_ignored": True,
+                "stayed_on_tile": not retreat,
                 "reason": "active_player_reached_0_hp_during_entity_fight",
             },
             "retreat_result": retreat_result,
@@ -7411,6 +7472,51 @@ class DungeonGraph:
             "pvp_stats": self.serialize_pvp_stats(),
         }
 
+    @staticmethod
+    def _knocked_out_player_ids(*consequences: Optional[dict[str, Any]]) -> set[int]:
+        """
+        Who dropped to 0 HP while a fight was resolved - revived by a skill or not.
+
+        Reads the HP results of the Arena HP consequences and of the Poison Bomb
+        (the bomb user's own damage and everyone caught in the blast).
+        """
+        found: set[int] = set()
+
+        def note(hp_result: Optional[dict[str, Any]]) -> None:
+            if hp_result and hp_result.get("knocked_out"):
+                found.add(int(hp_result["player_id"]))
+
+        for consequence in consequences:
+            if not consequence:
+                continue
+
+            for role in ("initiator", "challenged"):
+                note((consequence.get(role) or {}).get("hp_apply_result"))
+
+            note(consequence.get("user_damage"))
+
+            for affected in consequence.get("affected_players") or []:
+                note(affected.get("hp_result"))
+
+        return found
+
+    def _end_turn_if_knocked_out_in_fight(self, turn: TurnState) -> Optional[dict]:
+        """
+        After a curse / poison choice: a player who was knocked out in the fight just
+        resolved does not go on to loot pickup. Their turn ends here instead.
+
+        Returns the turn-finalization result, or None if this does not apply.
+        """
+        if not turn.fight_knocked_out:
+            return None
+
+        turn.fight_knocked_out = False
+        cause = turn.pending_turn_end_cause or "entity_fight_unconscious"
+        turn.pending_turn_end_cause = cause
+        self.set_turn_mode("awaiting_turn_end_commit")
+
+        return self._finalize_current_turn_and_advance(end_cause=cause)
+
     def _execute_curse_free_action(self, action: CurseFreeAction) -> dict:
         """
         Backend implementation for the Mummy kill curse choice.
@@ -7448,7 +7554,11 @@ class DungeonGraph:
 
         turn.pending_curse_choice = None
 
-        if active.is_skill_active("skill_bar_02"):
+        finalize_result = self._end_turn_if_knocked_out_in_fight(turn)
+
+        if finalize_result is not None:
+            pass
+        elif active.is_skill_active("skill_bar_02"):
             turn.pending_item_pickup = False
             turn.item_pickup_origin = None
             turn.fight_continue_after_item_pickup = False
@@ -7465,6 +7575,7 @@ class DungeonGraph:
             "action_kind": action.kind,
             "target_player_id": target.player_id,
             "target_player": target.to_dict(),
+            "finalize_result": finalize_result,
             "turn": self.serialize_turn_state(),
             "active_player": self.serialize_active_player(),
             "players": self.serialize_players(),
@@ -7507,7 +7618,11 @@ class DungeonGraph:
 
         turn.pending_poison_choice = None
 
-        if active.is_skill_active("skill_bar_02"):
+        finalize_result = self._end_turn_if_knocked_out_in_fight(turn)
+
+        if finalize_result is not None:
+            pass
+        elif active.is_skill_active("skill_bar_02"):
             turn.pending_item_pickup = False
             turn.item_pickup_origin = None
             turn.fight_continue_after_item_pickup = False
@@ -7525,6 +7640,7 @@ class DungeonGraph:
             "target_player_id": target.player_id,
             "target_skill_id": action.target_skill_id,
             "poison": poison_result,
+            "finalize_result": finalize_result,
             "target_player": target.to_dict(),
             "turn": self.serialize_turn_state(),
             "active_player": self.serialize_active_player(),
