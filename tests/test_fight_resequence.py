@@ -499,3 +499,19 @@ def test_a_tie_lost_to_backstab_costs_the_alchemist_nothing(monkeypatch, thief_r
 
     assert result["outcome"] == f"{thief_role}_win"
     assert alchemist.hp == 5
+
+
+# ---------------- curse and poison come from fights only, never from the blast
+
+@pytest.mark.parametrize("monster", ["Mummy", "GiantSnake"])
+def test_a_monster_killed_by_the_blast_just_dies(monkeypatch, monster):
+    graph, me, tile = make_game("thief", [], hp=5, bomb=True)
+    beside = graph.get_tile(2, 0)
+    beside.entity_id, beside.entity_hp = monster, 1
+
+    fight(graph, monkeypatch, (6, 6), toggles=[("scroll", "scroll_0")])
+
+    assert beside.entity_id is None and beside.object_id is not None      # dead, loot dropped
+    assert graph.turn_state.pending_curse_choice is None
+    assert graph.turn_state.pending_poison_choice is None
+

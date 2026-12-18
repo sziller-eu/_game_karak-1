@@ -5611,6 +5611,8 @@ class DungeonGraph:
                 if hp_result.get("ko_reaction") and not result.get("ko_reaction"):
                     result["ko_reaction"] = hp_result["ko_reaction"]
 
+            # Rule: a curse or poison is handed out only for the monster killed in a fight.
+            # A Mummy or Giant Snake killed by the blast just dies (and drops its loot).
             if self._tile_has_damageable_entity(tile):
                 entity_damage = self.apply_damage_to_tile_entity(
                     tile=tile,
