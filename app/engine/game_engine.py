@@ -3009,6 +3009,68 @@ class DungeonGraph:
     def _player_has_available_skill_wrr_02(self, player: Player) -> bool:
         return player.is_skill_active("skill_wrr_02")
 
+    def _maybe_auto_resolve_wrr_02_off_turn(
+            self,
+            *,
+            player: Player,
+            hp_before: int,
+            hp_after: int,
+            source: str,
+    ) -> Optional[dict]:
+        """
+        skill_wrr_02 for a Warrior who is knocked out while it is NOT their turn.
+
+        No interaction is allowed: the skill runs at once, with its usual effect
+        (full HP, curse and poison cleared). Only the fountain is chosen for them:
+        - the entrance (0,0), while it still is a standing fountain,
+        - otherwise they stay where they are.
+
+        Returns None when this does not apply (the turn owner keeps the normal
+        pending reaction, see _maybe_enter_wrr_02_ko_reaction).
+        """
+        if hp_before <= 0 or hp_after > 0:
+            return None
+
+        if not self._player_has_available_skill_wrr_02(player):
+            return None
+
+        turn = self.ensure_turn_active()
+
+        if player.player_id == turn.owner_player_id:
+            return None
+
+        entrance = self.get_tile(0, 0)
+        entrance_usable = (
+                entrance is not None
+                and getattr(entrance, "collapse_state", "stable") != "collapsed"
+                and entrance.feature == "fountain"
+        )
+        already_there = (player.x, player.y) == (0, 0)
+
+        if entrance_usable and not already_there:
+            outcome = self._perform_forced_fountain_teleport(
+                player=player,
+                target_x=0,
+                target_y=0,
+                source="skill_wrr_02",
+            )
+            placement = "teleported_to_entrance"
+        else:
+            outcome = self._apply_forced_fountain_arrival_effect_to_player(
+                player=player,
+                source="skill_wrr_02",
+            )
+            placement = "stayed_in_place"
+
+        return {
+            "reaction_id": "skill_wrr_02",
+            "auto": True,
+            "affected_player_id": player.player_id,
+            "source": source,
+            "placement": placement,
+            "result": outcome,
+        }
+
     def _maybe_enter_wrr_02_ko_reaction(
             self,
             *,
@@ -3018,10 +3080,13 @@ class DungeonGraph:
             source: str,
     ) -> Optional[dict]:
         """
-        Detect skill_wrr_02 after HP reaches zero.
+        Detect skill_wrr_02 after HP reaches zero, for the player whose turn it is.
 
         This method only creates the pending reaction.
         It does not resolve the fountain target.
+
+        Off turn, the skill resolves by itself instead:
+        see _maybe_auto_resolve_wrr_02_off_turn.
         """
         if hp_before <= 0:
             return None
@@ -3058,7 +3123,16 @@ class DungeonGraph:
         player.set_hp(player.hp + delta)
         hp_after = player.hp
 
-        ko_reaction = self._maybe_enter_wrr_02_ko_reaction(
+        # A Warrior knocked out off turn gets no say: the skill runs by itself, so
+        # nothing is left pending for anyone to answer.
+        off_turn_reaction = self._maybe_auto_resolve_wrr_02_off_turn(
+            player=player,
+            hp_before=hp_before,
+            hp_after=hp_after,
+            source=source,
+        )
+
+        ko_reaction = None if off_turn_reaction else self._maybe_enter_wrr_02_ko_reaction(
             player=player,
             hp_before=hp_before,
             hp_after=hp_after,
@@ -3072,6 +3146,7 @@ class DungeonGraph:
             "hp_before": hp_before,
             "hp_after": hp_after,
             "ko_reaction": ko_reaction,
+            "ko_auto_reaction": off_turn_reaction,
         }
     
     def _select_karak_target_player(self) -> Optional[Player]:
@@ -5396,12 +5471,19 @@ class DungeonGraph:
             for x, y in adjacent_coords
         ]
 
+        # Who stands in the blast is fixed before anything is applied: a Warrior sent
+        # to the entrance by his own skill must not be caught a second time there.
+        in_blast = {
+            coord: self._get_players_on_tile(x=coord[0], y=coord[1])
+            for coord in adjacent_coords
+        }
+
         for ax, ay in adjacent_coords:
             tile = self.get_tile(ax, ay)
             if tile is None:
                 continue
 
-            for affected_player in self._get_players_on_tile(x=ax, y=ay):
+            for affected_player in in_blast[(ax, ay)]:
                 hp_result = self.apply_hp_delta_to_player(
                     player=affected_player,
                     delta=-1,
