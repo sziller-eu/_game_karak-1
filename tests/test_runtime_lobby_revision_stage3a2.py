@@ -221,7 +221,7 @@ def test_hotseat_phase2_mutations_keep_existing_behavior_with_revision_header():
     )
 
     config = runtime.lobby.get_runtime_config()
-    config["GENERAL"]["stage3a2_marker"] = "ok"
+    config["GENERAL"]["room_x_karak_limit"] = 9
     set_config = endpoint(lobby_router, "/api/games/{game_id}/lobby/set_runtime_config")
     set_config(
         SetRuntimeConfigRequest(runtime_config=config),

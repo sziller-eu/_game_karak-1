@@ -78,7 +78,7 @@ def test_multiplayer_host_authority_and_ordinary_denials_do_not_increment():
     add = endpoint(lobby_router, "/api/games/{game_id}/lobby/players")
 
     config = runtime.lobby.get_runtime_config()
-    config["GENERAL"]["authority_marker"] = "host"
+    config["GENERAL"]["room_x_karak_limit"] = 9
     set_config(SetRuntimeConfigRequest(runtime_config=config), access=host_access, expected_revision=runtime.revision)
     assert runtime.revision == 2
 

@@ -73,6 +73,7 @@ def build_player_side_state(
     entity_tile_discovered_this_turn: bool = False,
     existing_dice_state: Optional[DiceState] = None,
     existing_choices: Optional[PlayerFightChoices] = None,
+    skill_rules: Optional[dict] = None,
 ) -> FightSideState:
     """
     Build a player-side fight table.
@@ -120,6 +121,7 @@ def build_player_side_state(
             entity_id=entity_id,
             is_before_second_action=is_before_second_action,
             entity_tile_discovered_this_turn=entity_tile_discovered_this_turn,
+            skill_rules=skill_rules,
         )
     )
     
@@ -623,6 +625,7 @@ def _get_beasthunter_context_bonus(
     fight_kind: str,
     entity_id: Optional[str],
     entity_tile_discovered_this_turn: bool,
+    skill_rules: Optional[dict] = None,
 ) -> int:
     """
     skill_bea_01 / Ambush.
@@ -639,7 +642,7 @@ def _get_beasthunter_context_bonus(
 
     if fight_kind == "arena_pvp":
         allow_in_arena_pvp = bool(
-            SKILL_RULES
+            (skill_rules or SKILL_RULES)
             .get("skill_bea_01", {})
             .get("allow_in_arena_pvp", False)
         )
@@ -706,7 +709,7 @@ def _get_oracle_context_bonus(
 
     return 0
 
-def _get_barbarian_strength_bonus(player: Player) -> int:
+def _get_barbarian_strength_bonus(player: Player, skill_rules: Optional[dict] = None) -> int:
     """
     skill_bar_01 / barbarian combat strength bonus.
 
@@ -733,7 +736,7 @@ def _get_barbarian_strength_bonus(player: Player) -> int:
     if not player.is_skill_active("skill_bar_01"):
         return 0
 
-    rule = SKILL_RULES.get("skill_bar_02", {})
+    rule = (skill_rules or SKILL_RULES).get("skill_bar_02", {})
     dmg_groups = rule.get("dmg_groups", {})
 
     if not isinstance(dmg_groups, dict):
@@ -779,6 +782,7 @@ def _build_skill_auto_row(
     entity_id: Optional[str] = None,
     is_before_second_action: bool = False,
     entity_tile_discovered_this_turn: bool = False,
+    skill_rules: Optional[dict] = None,
 ) -> FightRow:
     """
     Automatic passive combat skill modifiers.
@@ -793,7 +797,7 @@ def _build_skill_auto_row(
     notes: list[str] = []
     total = 0
 
-    barbarian_bonus = _get_barbarian_strength_bonus(player)
+    barbarian_bonus = _get_barbarian_strength_bonus(player, skill_rules)
     if barbarian_bonus:
         total += barbarian_bonus
         parts.append(f"skill_bar_01({barbarian_bonus:+d})")
@@ -815,7 +819,8 @@ def _build_skill_auto_row(
     beasthunter_bonus = _get_beasthunter_context_bonus(player,
                                                        fight_kind=fight_kind,
                                                        entity_id=entity_id,
-                                                       entity_tile_discovered_this_turn=entity_tile_discovered_this_turn)
+                                                       entity_tile_discovered_this_turn=entity_tile_discovered_this_turn,
+                                                       skill_rules=skill_rules)
     if beasthunter_bonus:
         total += beasthunter_bonus
         parts.append(f"skill_bea_01({beasthunter_bonus:+d})")

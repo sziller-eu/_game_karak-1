@@ -201,7 +201,7 @@ def test_runtime_config_mutation_is_game_scoped_and_revisions_track_reads_and_wr
 
     set_config = endpoint(lobby_router, "/api/games/{game_id}/lobby/set_runtime_config")
     config = runtime_a.lobby.get_runtime_config()
-    config["GENERAL"]["stage2_marker"] = "A"
+    config["GENERAL"]["room_x_karak_limit"] = 9
     set_config(
         SetRuntimeConfigRequest(runtime_config=config),
         access=access_a,
@@ -210,8 +210,8 @@ def test_runtime_config_mutation_is_game_scoped_and_revisions_track_reads_and_wr
 
     assert runtime_a.revision == 1
     assert runtime_b.revision == 0
-    assert runtime_a.lobby.get_runtime_config()["GENERAL"]["stage2_marker"] == "A"
-    assert "stage2_marker" not in runtime_b.lobby.get_runtime_config()["GENERAL"]
+    assert runtime_a.lobby.get_runtime_config()["GENERAL"]["room_x_karak_limit"] == 9
+    assert runtime_b.lobby.get_runtime_config()["GENERAL"]["room_x_karak_limit"] == 5
 
     with pytest.raises(HTTPException):
         set_config(

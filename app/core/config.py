@@ -56,4 +56,11 @@ SKILL_RULES = {"skill_acr_02": {"total_of_actions_override": 8},
                # A tie lost to the Thief's Backstab is a loss by 0.
                "skill_alc_01": {"ignore_loss_up_to": 2}}
 
+# The game rules: what a lobby may change before a game. Every other setting in this file is
+# fundamental - it is read when the server starts and the lobby can neither see nor change it.
+# (skill_acr_02 and skill_wiz_02 are left out: nothing reads their settings yet.)
+LOBBY_RULES = {"GENERAL": ["room_x_karak_limit", "curse_room_triggers",
+                           "game_mode", "game_mode_details"],
+               "SKILL_RULES": ["skill_bea_01", "skill_bea_02", "skill_bar_02", "skill_alc_01"]}
+
 ALLOW_FIGHT_RETOSS_FOR_TESTING = True

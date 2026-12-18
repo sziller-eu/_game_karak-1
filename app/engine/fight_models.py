@@ -262,6 +262,9 @@ class FightContext:
     is_before_second_action: bool = False
     entity_tile_discovered_this_turn: bool = False
 
+    # This game's SKILL_RULES, as changed in its lobby. None: the file defaults.
+    skill_rules: Optional[dict] = None
+
     def to_dict(self) -> dict[str, Any]:
         return {"fight_kind": self.fight_kind,
                 "tile_x": self.tile_x,

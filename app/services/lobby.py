@@ -4,7 +4,7 @@ import copy
 from dataclasses import dataclass, field
 from typing import Optional, Any
 
-from app.core.config import GENERAL, PLAYER_FEATURES, TURN_RULES, SKILL_RULES
+from app.core.config import GENERAL, PLAYER_FEATURES, TURN_RULES, SKILL_RULES, LOBBY_RULES
 from app.domain.character_catalog import (
     CHARACTER_CLASSES,
     build_character_classes_resolved,
@@ -31,17 +31,56 @@ LOBBY_COLOR_POOL: list[str] = [
 
 def build_default_runtime_config() -> dict[str, Any]:
     """
-    Build the editable lobby/runtime config from canonical config modules.
+    The lobby's editable config: the game rules (LOBBY_RULES) with their file defaults.
 
     Deep-copy is important because the lobby editor mutates runtime config,
     while the imported config constants should remain unchanged.
     """
+    defaults = {"GENERAL": GENERAL, "SKILL_RULES": SKILL_RULES}
     return {
+        section: {key: copy.deepcopy(defaults[section][key]) for key in keys}
+        for section, keys in LOBBY_RULES.items()
+    }
+
+
+def build_game_config(lobby_rules: dict[str, Any]) -> dict[str, Any]:
+    """The full config a game starts with: fundamentals from the file, rules from the lobby."""
+    config = {
         "GENERAL": copy.deepcopy(GENERAL),
         "PLAYER_FEATURES": copy.deepcopy(PLAYER_FEATURES),
         "TURN_RULES": copy.deepcopy(TURN_RULES),
         "SKILL_RULES": copy.deepcopy(SKILL_RULES),
     }
+    for section, values in lobby_rules.items():
+        config[section].update(copy.deepcopy(values))
+    return config
+
+
+def _checked_rule(value: Any, default: Any, path: str) -> Any:
+    """
+    Return ``value`` shaped like the file default, or raise ValueError.
+
+    A rule of the wrong type would only fail later, in the middle of a game. Number keys
+    (the Barbarian's bonus table) come back from the browser as text and are restored.
+    """
+    if isinstance(default, dict):
+        if not isinstance(value, dict):
+            raise ValueError(f"{path} must be a group of settings.")
+        keys = {str(key): key for key in default}
+        unknown = sorted(str(key) for key in value if str(key) not in keys)
+        if unknown:
+            raise ValueError(f"{path} has no setting named {', '.join(unknown)}.")
+        checked = copy.deepcopy(default)
+        for key, item in value.items():
+            real_key = keys[str(key)]
+            checked[real_key] = _checked_rule(item, default[real_key], f"{path}.{real_key}")
+        return checked
+
+    if type(value) is not type(default):
+        raise ValueError(f"{path} must be of type {type(default).__name__}.")
+    if isinstance(default, list) and default:
+        return [_checked_rule(item, default[0], f"{path}[{i}]") for i, item in enumerate(value)]
+    return copy.deepcopy(value)
 
 
 @dataclass
@@ -209,16 +248,22 @@ class LobbyService:
         if not isinstance(runtime_config, dict):
             raise ValueError("runtime_config must be a dictionary.")
 
-        required_top_keys = {"GENERAL", "PLAYER_FEATURES", "TURN_RULES", "SKILL_RULES"}
-        missing = required_top_keys - set(runtime_config.keys())
+        # Only the game rules can be changed. All of them are checked before any is kept.
+        defaults = build_default_runtime_config()
+        rules = copy.deepcopy(self.state.runtime_config)
 
-        if missing:
-            raise ValueError(f"runtime_config missing top-level keys: {sorted(missing)}")
+        for section, values in runtime_config.items():
+            if section not in defaults:
+                raise ValueError(f"{section} is a fundamental setting and cannot be changed in the lobby.")
+            if not isinstance(values, dict):
+                raise ValueError(f"{section} must be a group of settings.")
 
-        # Alpha version:
-        # Accept nested structure as sent by frontend.
-        # Later this is where strict validation per key should live.
-        self.state.runtime_config = copy.deepcopy(runtime_config)
+            for key, value in values.items():
+                if key not in defaults[section]:
+                    raise ValueError(f"{section}.{key} cannot be changed in the lobby.")
+                rules[section][key] = _checked_rule(value, defaults[section][key], f"{section}.{key}")
+
+        self.state.runtime_config = rules
 
         self._assert_unique_player_ids()
         return self.state.to_dict()
@@ -280,7 +325,7 @@ class LobbyService:
             "session_id": self.state.session_id,
             "mode": self.state.mode,
             "players": exported_players,
-            "runtime_config": copy.deepcopy(self.state.runtime_config),
+            "runtime_config": build_game_config(self.state.runtime_config),
         }
 
     def can_start_game(self) -> bool:
@@ -345,8 +390,10 @@ class LobbyService:
         if cleaned.lower() in existing_names:
             raise ValueError("A player with this display name already exists.")
 
-        if len(self.state.players) >= len(LOBBY_COLOR_POOL):
-            raise ValueError(f"Maximum number of colored lobby players is {len(LOBBY_COLOR_POOL)}.")
+        # Every player also needs a colour of their own.
+        max_players = min(int(GENERAL["max_of_players"]), len(LOBBY_COLOR_POOL))
+        if len(self.state.players) >= max_players:
+            raise ValueError(f"This game is for at most {max_players} players.")
 
         # IMPORTANT:
         # Monotonic id generation. Never use len(players) + 1 here.

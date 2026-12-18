@@ -843,6 +843,7 @@ class DungeonGraph:
         challenged_is_before_second_action = True
 
         self.current_fight_state = start_arena_pvp_fight_state(
+            skill_rules=self.rules_skill,
             initiator_player=active,
             challenged_player=target,
             tile_x=arena_tile.x,
@@ -2260,6 +2261,7 @@ class DungeonGraph:
         )
 
         self.current_fight_state = start_entity_fight_state(
+            skill_rules=self.rules_skill,
             player=active,
             entity_id=target.entity_id,
             tile_x=target.x,
@@ -3452,6 +3454,7 @@ class DungeonGraph:
         )
 
         self.current_fight_state = start_entity_fight_state(
+            skill_rules=self.rules_skill,
             player=active,
             entity_id=tile.entity_id,
             tile_x=tile.x,

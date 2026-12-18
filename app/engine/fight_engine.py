@@ -249,7 +249,9 @@ def start_entity_fight_state(*,
                               tile_x: int,
                               tile_y: int,
                               is_before_second_action: bool = False,
-                              entity_tile_discovered_this_turn: bool = False) -> FightState:
+                              entity_tile_discovered_this_turn: bool = False,
+                              skill_rules: Optional[dict] = None,
+                              ) -> FightState:
     """
     Build an entity-vs-player fight state.
 
@@ -271,7 +273,8 @@ def start_entity_fight_state(*,
                                      role="challenged",
                                      display_name=player.display_name or f"Player #{player.player_id}",
                                      player_id=player.player_id)
-    context = FightContext(fight_kind="entity",
+    context = FightContext(skill_rules=skill_rules,
+                           fight_kind="entity",
                            tile_x=tile_x,
                            tile_y=tile_y,
                            initiator=initiator,
@@ -281,6 +284,7 @@ def start_entity_fight_state(*,
     initiator_side = build_entity_side_state(participant=initiator,
                                               entity_id=entity_id)
     challenged_side = build_player_side_state(
+        skill_rules=context.skill_rules,
         participant=challenged,
         player=player,
         entity_id=entity_id,
@@ -305,7 +309,8 @@ def start_arena_pvp_fight_state(
     tile_y: int,
     initiator_is_before_second_action: bool = False,
     challenged_is_before_second_action: bool = True,
-) -> FightState:
+                              skill_rules: Optional[dict] = None,
+                              ) -> FightState:
     """
     Build an Arena PvP fight state.
 
@@ -331,8 +336,8 @@ def start_arena_pvp_fight_state(
         player_id=challenged_player.player_id,
     )
 
-    context = FightContext(
-        fight_kind="arena_pvp",
+    context = FightContext(skill_rules=skill_rules,
+                           fight_kind="arena_pvp",
         tile_x=tile_x,
         tile_y=tile_y,
         initiator=initiator,
@@ -342,6 +347,7 @@ def start_arena_pvp_fight_state(
     )
 
     initiator_side = build_player_side_state(
+        skill_rules=context.skill_rules,
         participant=initiator,
         player=initiator_player,
         entity_id=None,
@@ -351,6 +357,7 @@ def start_arena_pvp_fight_state(
     )
 
     challenged_side = build_player_side_state(
+        skill_rules=context.skill_rules,
         participant=challenged,
         player=challenged_player,
         entity_id=None,
@@ -453,6 +460,7 @@ def _rebuild_player_side_by_role(
         entity_tile_discovered_this_turn=fight_state.context.entity_tile_discovered_this_turn,
         existing_dice_state=side.dice_state,
         existing_choices=side.choices,
+        skill_rules=fight_state.context.skill_rules,
     )
 
     _set_side_by_role(
