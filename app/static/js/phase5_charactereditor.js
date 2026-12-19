@@ -1,5 +1,5 @@
 // ============================================================
-// Character editor: pick the custom hero's skills
+// Character editor: pick the custom hero's look and skills
 // ============================================================
 // The server owns the rules and checks them again on save; this screen only keeps a
 // player from picking something that would be refused.
@@ -12,6 +12,7 @@
 
     let editor = null;          // rules, skills and permissions from the server
     const picked = new Set();   // skill ids
+    let look = null;            // profession of the chosen look
 
     function api(path) {
         return `${BASE}${karakGameScopedApiPath("lobby", `charactereditor${path}`)}`;
@@ -43,6 +44,7 @@
         return node;
     }
 
+    const lookEntry = () => editor.looks.find((entry) => entry.profession === look);
     const skill = (id) => editor.skills.find((s) => s.skill_id === id);
     const points = (ids) => ids.reduce((sum, id) => sum + skill(id).points, 0);
 
@@ -101,11 +103,28 @@
         grid.scrollTop = scroll;
     }
 
+    function lookButton(entry) {
+        const button = element("button", {
+            type: "button",
+            className: `look${entry.profession === look ? " picked" : ""}`,
+            title: entry.label,
+            disabled: !editor.can_edit,
+        }, element("img", { src: asset(entry.tableau_path), alt: entry.label }));
+        button.dataset.look = entry.profession;
+        button.addEventListener("click", () => {
+            look = entry.profession;
+            $("editor-message").textContent = "";
+            draw();
+        });
+        return button;
+    }
+
     function draw() {
         const chosen = [...picked];
         drawGrid();
-        $("hero-image").src = asset(editor.hero.image_path);
-        $("hero-name").textContent = editor.hero.label;
+        $("hero-image").src = asset(lookEntry().image_path);
+        $("hero-name").textContent = lookEntry().label;
+        $("looks").replaceChildren(...editor.looks.map(lookButton));
         $("hero-picks").replaceChildren(...Object.keys(editor.scopes).map((scope) => {
             const id = chosen.find((other) => skill(other).scope === scope);
             return element("div", {}, `${editor.scopes[scope]}: ${id ? skill(id).name : "-"}`);
@@ -113,7 +132,8 @@
         $("points").textContent = `${points(chosen)} of ${editor.rules.max_points} points`;
 
         const saved = editor.custom_hero?.skills || [];
-        const unchanged = saved.length === chosen.length && saved.every((id) => picked.has(id));
+        const unchanged = saved.length === chosen.length && saved.every((id) => picked.has(id))
+            && editor.custom_hero?.profession === look;
         $("save-btn").disabled = !editor.can_edit || unchanged || chosen.length !== editor.rules.number_of_skills;
         $("save-btn").textContent = saved.length ? (unchanged ? "Saved" : "Save changes") : "Save hero";
         $("remove-btn").hidden = !editor.can_edit || !saved.length;
@@ -123,6 +143,7 @@
         editor = await call(api(""));
         picked.clear();
         (editor.custom_hero?.skills || []).forEach((id) => picked.add(id));
+        look = editor.custom_hero?.profession || editor.looks[0].profession;
         $("editor-message").textContent = message
             || (editor.can_edit ? "" : editor.in_lobby
                 ? "Only the host can build the hero."
@@ -141,8 +162,8 @@
         }
     }
 
-    $("save-btn").addEventListener("click", () => change("/save", { skills: [...picked] },
-        "Saved. Assign the Samurai to a player in the lobby."));
+    $("save-btn").addEventListener("click", () => change("/save", { skills: [...picked], look },
+        `Saved. Assign the ${lookEntry().label} to a player in the lobby.`));
     $("remove-btn").addEventListener("click", () => change("/remove", {}, "Removed."));
     $("lobby-btn").addEventListener("click", () => { window.location.href = `${BASE}/phase2`; });
 

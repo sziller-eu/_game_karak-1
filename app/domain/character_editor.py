@@ -10,15 +10,17 @@ from __future__ import annotations
 from app.core.config import CHARACTER_EDITOR_RULES
 from app.domain.character_catalog import CHARACTER_CLASSES, SKILL_CATALOG
 
-# The one hero whose skills the players choose.
-CUSTOM_PROFESSION = "samurai"
+# The looks of the one hero whose skills the players choose; a game has one of them.
+CUSTOM_PROFESSIONS = ("samurai", "demonhuntress")
 
 SCOPE_LABELS = {"combat": "Fight", "move": "Movement"}
 
 
-def custom_hero_entry(skill_ids: list[str]) -> dict:
-    """The custom hero's catalog entry, carrying the chosen skills."""
-    entry = next(c for c in CHARACTER_CLASSES if c["profession"] == CUSTOM_PROFESSION)
+def custom_hero_entry(profession: str, skill_ids: list[str]) -> dict:
+    """The catalog entry of one custom look, carrying the chosen skills."""
+    if profession not in CUSTOM_PROFESSIONS:
+        raise ValueError(f"Unknown custom hero: {profession}.")
+    entry = next(c for c in CHARACTER_CLASSES if c["profession"] == profession)
     return {**entry, "skills": list(skill_ids)}
 
 
@@ -56,7 +58,7 @@ def editor_catalog() -> dict:
     return {
         "rules": dict(CHARACTER_EDITOR_RULES),
         "scopes": dict(SCOPE_LABELS),
-        "hero": custom_hero_entry([]),
+        "looks": [custom_hero_entry(profession, []) for profession in CUSTOM_PROFESSIONS],
         "skills": [
             {"skill_id": skill_id,
              "name": meta["name"],

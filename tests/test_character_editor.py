@@ -127,3 +127,23 @@ def test_the_editor_over_the_api(monkeypatch):
 
     assert post("/remove", {}, editor["revision"]).status_code == 409         # stale revision
     assert post("/remove", {}, saved.json()["revision"]).json()["custom_hero"] is None
+
+
+def test_the_custom_hero_comes_in_two_looks_one_at_a_time():
+    service = lobby_with_one_player()
+    pair = ["skill_thi_01", "skill_wrr_02"]
+    service.set_custom_hero(pair)
+    service.assign_profession("p1", "samurai")
+
+    service.set_custom_hero(pair, "demonhuntress")
+
+    assert "demonhuntress" in offered(service) and "samurai" not in offered(service)
+    player = service.export_game_setup()["players"][0]              # keeps the custom hero
+    assert player["profession"] == "demonhuntress" and player["skills"] == pair
+    with pytest.raises(ValueError, match="Invalid profession"):
+        service.assign_profession("p1", "samurai")
+    with pytest.raises(ValueError, match="Unknown custom hero"):
+        service.set_custom_hero(pair, "warrior")
+
+    service.remove_custom_hero()
+    assert service.get_state()["players"][0]["profession"] is None

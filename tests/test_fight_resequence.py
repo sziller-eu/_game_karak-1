@@ -515,3 +515,25 @@ def test_a_monster_killed_by_the_blast_just_dies(monkeypatch, monster):
     assert graph.turn_state.pending_curse_choice is None
     assert graph.turn_state.pending_poison_choice is None
 
+
+
+# ------------------------------------- the blast harms the living and the undead only
+
+@pytest.mark.parametrize("entity_id, hp, harmed", [
+    ("GiantRat", 3, True),            # living
+    ("SkeletonKing", 3, True),        # undead
+    ("ExitHatch", 3, False),          # an item, although a fight can damage it
+    ("Chest", 1, False),              # an item
+])
+def test_the_blast_harms_the_living_and_the_undead_only(entity_id, hp, harmed):
+    graph, me, tile = make_game("barbarian", [], hp=5)
+    nearby = graph.get_tile(2, 0)
+    nearby.entity_id, nearby.entity_hp = entity_id, hp
+    graph._fight_used_p_bomb_for_role = lambda **kw: True
+    fight_state = SimpleNamespace(context=SimpleNamespace(tile_x=1, tile_y=0))
+
+    blast = graph._apply_p_bomb_blast_consequences_for_role(
+        player=me, fight_state=fight_state, role="challenged")
+
+    assert nearby.entity_hp == (hp - 1 if harmed else hp)
+    assert len(blast["affected_entities"]) == (1 if harmed else 0)

@@ -508,7 +508,8 @@ CHARACTER_CLASSES: list[CharacterClassInfo] = [
      "figurine_path":"static/media/hero-boards/Darius-fig.png",
      "skills": ["skill_sco_01", "skill_sco_02"]},
 
-    # The custom hero: not in the normal selection. The character editor gives it skills.
+    # The custom hero's looks: not in the normal selection. The character editor picks one
+    # of them and gives it skills.
     {"profession": "samurai",
      "selectable": False,
      "label": "Samurai",
@@ -516,6 +517,15 @@ CHARACTER_CLASSES: list[CharacterClassInfo] = [
      "tableau_path": "static/media/hero-boards/Samurai-tiny.png",
      "icon_path": "static/media/hero-boards/Samurai-icon.png",
      "figurine_path": "static/media/hero-boards/Samurai-fig.png",
+     "skills": []},
+
+    {"profession": "demonhuntress",
+     "selectable": False,
+     "label": "Demon Huntress",
+     "image_path": "static/media/hero-boards/DemonHuntress-large.png",
+     "tableau_path": "static/media/hero-boards/DemonHuntress-tiny.png",
+     "icon_path": "static/media/hero-boards/DemonHuntress-icon.png",
+     "figurine_path": "static/media/hero-boards/DemonHuntress-fig.png",
      "skills": []},
 
     {"profession": "evil",

@@ -65,6 +65,34 @@ body.karak-page {
     font-size: 16px;
 }
 
+/* The custom hero's looks, as small pictures to choose from. */
+.looks {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+}
+
+.look {
+    width: 64px;
+    padding: 2px;
+    background: #171717;
+    border: 1px solid #3a3a3a;
+    cursor: pointer;
+}
+
+.look img {
+    display: block;
+}
+
+.look.picked {
+    background: #223322;
+    border-color: #88ff88;
+}
+
+.look:disabled {
+    cursor: default;
+}
+
 .editor-buttons {
     display: flex;
     flex-direction: column;

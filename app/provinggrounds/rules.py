@@ -128,8 +128,10 @@ def check(session) -> list[dict[str, str]]:
 
     # ---- monsters next to the fight
     for old, new in zip(session.before_resolve["nearby"], final["nearby"]):
-        left = old["hp"] - bombs
-        rule(f"{old['id']} nearby: loses 1 HP to a Poison Bomb, nothing otherwise",
+        # Poison harms the living and the undead; an item next to the fight is unharmed.
+        animated = bool(old["id"]) and get_entity_by_id(old["id"])["sort"] in ("LIV", "UND")
+        left = old["hp"] - (bombs if animated else 0)
+        rule(f"{old['id']} nearby: loses 1 HP to a Poison Bomb if living or undead, nothing otherwise",
              (new["id"] is None) if left <= 0 else (new["id"] == old["id"] and new["hp"] == left),
              f"expected {max(0, left)} HP, got {new['hp'] if new['id'] else 0}")
 

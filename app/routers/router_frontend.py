@@ -44,6 +44,14 @@ def current_deployment_mode() -> str:
     return normalize_deployment_mode(os.getenv("KARAK_DEPLOYMENT_MODE")).value
 
 
+def newest_asset_stamp() -> int:
+    """When a page script or stylesheet last changed, in seconds."""
+    static_dir = Path(__file__).resolve().parents[1] / "static"
+    return int(max(path.stat().st_mtime
+                   for pattern in ("js/*.js", "css/*.css")
+                   for path in static_dir.glob(pattern)))
+
+
 def build_frontend_router(
     *,
     public_base_path: str = "",
@@ -99,7 +107,10 @@ def build_frontend_router(
                 "karak_advertised_origin_candidates": advertised_origin_candidates,
                 "karak_deployment_mode": resolved_deployment_mode,
                 "karak_include_shmc_auth_script": include_shmc_auth_script,
-                "karak_asset_version": karak_asset_version,
+                # A browser keeps a script under its address, so the address has to change
+                # with the file; a version set in the environment is used as it is.
+                "karak_asset_version": (karak_asset_version if "KARAK_ASSET_VERSION" in os.environ
+                                        else f"{karak_asset_version}-{newest_asset_stamp()}"),
                 "karak_area": area,
                 "karak_provinggrounds_available": _provinggrounds_available(request),
             },

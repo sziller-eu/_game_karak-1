@@ -10,7 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.domain.character_editor import editor_catalog
+from app.domain.character_editor import CUSTOM_PROFESSIONS, editor_catalog
 from app.runtime import GameLifecycle
 from app.runtime.game_sessions import ensure_lobby_initialized, run_lobby_mutation
 from app.runtime.registry import InMemoryGameRuntimeRegistry
@@ -24,6 +24,7 @@ from app.runtime.session import (
 
 class SaveCustomHeroRequest(BaseModel):
     skills: list[str] = Field(..., max_length=8)
+    look: str = CUSTOM_PROFESSIONS[0]
 
 
 def build_charactereditor_router(runtime_registry: InMemoryGameRuntimeRegistry) -> APIRouter:
@@ -64,7 +65,7 @@ def build_charactereditor_router(runtime_registry: InMemoryGameRuntimeRegistry) 
              revision: int = Depends(expected_revision_header)):
         def operation():
             ensure_lobby_initialized(access.runtime)
-            return access.runtime.lobby.set_custom_hero(req.skills)
+            return access.runtime.lobby.set_custom_hero(req.skills, req.look)
 
         return change(access, revision, "lobby.set_custom_hero", operation)
 
