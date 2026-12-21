@@ -2080,9 +2080,10 @@
     });
     canvas.addEventListener("wheel", e => {
         e.preventDefault();
-        if (e.shiftKey && board) {
-            // Most browsers report a shifted wheel as horizontal. Going through the
-            // slider keeps its knob, its limits and the saved setting in step.
+        if (e.ctrlKey && board) {
+            // Ctrl+wheel would zoom the page; preventDefault above stops that over the
+            // board. Going through the slider keeps its knob, its limits and the saved
+            // setting in step.
             tiltSlider.value = String(tilt + (e.deltaY || e.deltaX) * 0.001);
             tiltSlider.dispatchEvent(new Event("input"));
             return;
