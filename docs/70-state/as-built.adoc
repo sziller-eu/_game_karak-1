@@ -1,0 +1,85 @@
+[[state-as-built]]
+= Karak 1 — As-built baseline
+:toc:
+
+*Role:* Implementation observation, not acceptance or a release record.
+
+*Observation date:* 2026-12-25. The initial governance preparation inspected the public GitHub repository, package metadata, CLI, configuration example and selected existing documents. No local tests, builds, browser gameplay or live operational checks were executed. Update this record in future governed work when the facts change or stronger evidence is obtained.
+
+== Published repository observation
+
+[cols="2,3,3",options="header"]
+|===
+|Item |Observed value |Evidence
+
+|`development`
+|`ea0e0fa82b8336276d8979aaa5e770b946b3cc9d` (before the governance preparation)
+|VERIFIED: GitHub default branch and commit metadata.
+
+|`staging`, `production`
+|Both `9c0852dc98c04ec63fc0ce61b908f395c22d2dc5`
+|VERIFIED: GitHub branch refs, not running deployment versions.
+
+|Package
+|`karak-game` version `0.0.3`, declared Python `>=3.10`
+|VERIFIED: link:../../pyproject.toml[package metadata]. Not proof of a release.
+
+|Server
+|`karak-server` entry point (`app.cli:main`); loads application `app.api:app` through Uvicorn; supports `--config` and `--check-config`.
+|VERIFIED: link:../../app/cli.py[CLI source] and package metadata. Startup not executed.
+
+|License
+|MIT license file present.
+|VERIFIED: link:../../LICENSE[LICENSE]. Individual asset provenance was not audited.
+|===
+
+Documented baseline characteristics:
+
+* Python FastAPI/Jinja2 server, browser-side JS/CSS and server-owned game runtime. The multiplayer and deployment docs describe application auth, membership/seat authority, revisions, separate runtime/projections and multiplayer/hotseat use. DOCUMENTED BUT NOT VERIFIED end-to-end in this observation.
+* The CLI explicitly lists process-local runtime state lost on restart; portable deployment docs require one worker. VERIFIED static CLI evidence and DOCUMENTED operational constraint. No persistence or distributed operation claimed.
+* `config/profiles/local-pc.example.env` declares local loopback use and example-only credential settings. VERIFIED by source inspection. Actual local configuration and secrets not inspected.
+* Package test extra declares pytest and httpx; build extra declares build and wheel. VERIFIED in package metadata. No test counts or current pass status claimed.
+* The current code contains optional SHMC integration; consult the existing architecture and auth references in link:../index.adoc[the index]. Integration with any running SHMC service is UNKNOWN.
+
+== Governance and operational status
+
+The following settings were read through the GitHub API on 2026-12-25, while the initial policy files were being prepared. They describe that moment only; link:../../GOVERNANCE.md[governance] states the intended policy.
+
+[cols="2,3,3",options="header"]
+|===
+|Setting |Current (VERIFIED) |Intended policy
+
+|Repository
+|Public, owned by the `sziller-eu` organization; default branch `development`.
+|Same.
+
+|Rulesets
+|None.
+|Rules for all three lifecycle branches.
+
+|Branch protection
+|`development`, `staging` and `production` are not protected.
+|Pull requests and maintainer-controlled updates; no deletion or force push.
+
+|Merge methods
+|Merge commits, squash and rebase merging are all allowed.
+|Merge commits for pull requests and promotions.
+
+|Private vulnerability reporting
+|Disabled.
+|Used for reports if enabled; see link:../../SECURITY.md[security policy].
+
+|`@sziller` repository access
+|Administrator.
+|Project Owner and default code owner.
+|===
+
+Teams and their repository grants, required reviews and checks, deployed service state and release publication were not verified. Treat those as UNKNOWN until an authorized administrator checks them.
+
+Current local worktrees and any ignored media, editor settings, local instance configs or uncommitted changes are UNKNOWN. The repository observation is not a substitute for checking a maintainer's actual checkout before changes.
+
+== References
+
+* https://github.com/sziller-eu/_game_karak-1/commit/ea0e0fa82b8336276d8979aaa5e770b946b3cc9d[Observed development revision]
+* link:../index.adoc[Authority map and retained technical documents]
+* link:continuation.adoc[Continuation]

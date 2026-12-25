@@ -1,0 +1,115 @@
+[[karak-docs]]
+= Karak 1 documentation
+:toc:
+:toclevels: 2
+
+This is the entry point for humans and assistants. Read link:../GOVERNANCE.md[governance], link:../AGENTS.md[assistant instructions] and the link:../DEVELOPMENT_METHODOLOGY.adoc[development methodology] for a new assignment. For a continuation start with the link:70-state/as-built.adoc[as-built overview], link:70-state/continuation.adoc[continuation] and the specific GitHub issue.
+
+Karak 1 and Karak 2 have separate histories, implementations and package contracts. Do not infer one's behavior from the other.
+
+== Authority map
+
+One topic has one authoritative document. Sources below define distinct types of information, not a hierarchy in which a statement about code can override a policy decision.
+
+[cols="2,2,5",options="header"]
+|===
+|Document |Role |Scope
+
+|link:../GOVERNANCE.md[Governance]
+|Normative
+|Human authority, access model, branches, review, acceptance, releases.
+
+|link:../AGENTS.md[Assistant instructions]
+|Normative
+|Project-wide AI operating restrictions; link:../CLAUDE.md[Claude adapter] imports these instructions.
+
+|link:../CONTRIBUTING.md[Contributing]
+|Operational
+|Contribution, development and verification procedure.
+
+|link:../SECURITY.md[Security]
+|Normative / operational
+|Private reports and security/secret boundaries.
+
+|link:../DEVELOPMENT_METHODOLOGY.adoc[Development methodology]
+|Method
+|Persistent context, acceptance, evidence and continuity across tools.
+
+|link:AI_DEVELOPMENT_WORKFLOW.md[AI development workflow]
+|Operational
+|Role-based working cycle, initialization and evidence report.
+
+|link:00-front/conventions.adoc[Conventions]
+|Normative
+|Documentation format, roles and evidence labels.
+
+|link:10-product/goals.adoc[Goals]
+|Normative direction
+|Stable goals, not task status or a second backlog.
+
+|link:70-state/as-built.adoc[As built]
+|Implementation
+|Observed published baseline and limits of verification.
+
+|link:70-state/continuation.adoc[Continuation]
+|Outstanding
+|Entry point for next work, open decisions and issue links.
+
+|https://github.com/sziller-eu/_game_karak-1/issues[GitHub Issues]
+|Task/decision
+|Scope, acceptance, dependencies and owner decisions for work.
+
+|Git source, configuration, tests and execution evidence
+|Implementation / evidence
+|What is present and what was actually checked at a revision.
+|===
+
+== Existing technical documents
+
+The existing technical documentation is retained in place. It predates this governance structure. Do not assume every assertion is current; inspect source and relevant tests when a task depends on a claim. This list maps the verified entry points, not necessarily every document under `docs/`.
+
+[cols="3,2,5",options="header"]
+|===
+|Document |Role |Scope and caution
+
+|link:StateDocumentation_multiplayer_01.adoc[Multiplayer state handoff]
+|Implementation / historical
+|Established multiplayer architecture and earlier implementation/validation history. Reconcile with current source and the as-built overview.
+
+|link:game_mechanics.adoc[Game mechanics]
+|Technical reference
+|Existing gameplay design notes; check accepted decisions and actual engine behavior before changing any semantics.
+
+|link:portable_deployment_configuration.adoc[Portable configuration]
+|Technical / operational
+|Configuration precedence, package and profile behavior; the starting reference for environment-agnostic deployment.
+
+|link:trusted_lan_hosting.adoc[Trusted LAN hosting]
+|Technical / operational
+|Local network sharing and its trust boundary; not a new game mode.
+
+|link:central_hosted_deployment.adoc[Central hosted compatibility]
+|Technical / operational
+|Restricted hosted/SHMC topology, not a record of live deployment.
+
+|link:shmc_local_ui_auth_pattern.adoc[SHMC local browser auth pattern]
+|Technical
+|Current transferable browser-auth architecture according to the existing auth documentation.
+
+|link:auth_details.adoc[Karak auth details]
+|Technical / historical
+|Karak-specific context; the document itself identifies superseded auth-disabled passages and points to the SHMC pattern.
+|===
+
+Do not move these documents simply to fill a new hierarchy. When a future issue makes a substantive migration necessary, preserve references, reconcile authority explicitly and distinguish historical evidence from current behavior.
+
+== Future structure (as needed)
+
+Use numbered folders for front matter, product goals, architecture/decisions, implementation, infrastructure, operating procedures, state, and historical evidence. Create substantive documents when required; do not generate empty architecture, release or decision chapters.
+
+== Quick links
+
+* https://github.com/sziller-eu/_game_karak-1/pulls[Pull requests]
+* link:../pyproject.toml[Package metadata and declared baseline]
+* link:../config/karak.example.env[Configuration template]
+* link:../LICENSE[License]

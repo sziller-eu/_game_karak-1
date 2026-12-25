@@ -1,0 +1,42 @@
+[[conv]]
+= Documentation conventions
+
+*Scope:* Maintained human-oriented documentation for Karak 1.
+
+== Formats and structure
+
+* Use native AsciiDoc for human-oriented documents under `docs/`; root platform entry points, assistant files, PR and issue templates retain Markdown. Assistant-oriented documents, including those under `docs/` such as link:../AI_DEVELOPMENT_WORKFLOW.md[the AI development workflow], may be written in Markdown. Configuration and tool-read files keep their native syntax.
+* Use a descriptive title, stable unique anchor where appropriate, scope, document role/status and the applicable revision/date for evidence. Keep documents readable standalone.
+* Use relative cross-references to files (and explicit anchors when needed), not machine-local paths. An index is navigation and authority mapping, not a duplicate specification.
+* One topic has one authoritative source. Link to it instead of copying policy and requirements into multiple assistant prompts or state records.
+* Preserve legacy documents until a scoped migration reconciles their references and content. Do not make unrelated docs changes during implementation.
+
+== Document roles
+
+[cols="2,5",options="header"]
+|===
+|Role |Meaning
+
+|Normative |Accepted policy, requirement or decision.
+|Implementation |What exists at a specified revision, not what is intended.
+|Operational |How an authorized operator performs a procedure.
+|Evidence |Historical record of execution, output or acceptance; preserve provenance.
+|Outstanding |Open decisions, limitations, dependencies; work lives in GitHub Issues.
+|Historical |Prior context; may be superseded, must not override current decisions.
+|===
+
+== Evidence labels
+
+* *VERIFIED:* Directly inspected or executed, with source/revision, method and result.
+* *REPORTED:* A named operator/assistant reported the fact; not independently observed.
+* *DOCUMENTED BUT NOT VERIFIED:* Stated in an existing document, not independently checked against the relevant live implementation.
+* *INFERRED:* Supported conclusion with the relevant evidence and uncertainty.
+* *UNKNOWN:* No reliable evidence or access; do not fill the gap with a guess.
+
+Do not label desired behavior as implemented or past test counts as current. Differentiate Git SHA used for source observation, actual test revision and deployed artifact.
+
+== Review
+
+When changing docs, inspect references and render affected pages with Asciidoctor where available (e.g. `asciidoctor -o /tmp/karak-docs-index.html docs/index.adoc`). Review links and headings, check generated output if relevant, and run `git diff --check`. Do not commit generated HTML or unrelated editor files. State if rendering tools or execution evidence were unavailable.
+
+See link:../index.adoc[the authority map] and link:../../DEVELOPMENT_METHODOLOGY.adoc[methodology].

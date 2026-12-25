@@ -1,0 +1,18 @@
+[[product-goals]]
+= Karak 1 — Product direction
+
+*Role:* Long-term product orientation, not a feature backlog or an implementation claim.
+
+Karak 1 is the existing browser-based tabletop-style game application in this repository. Preserve an enjoyable, reliable experience for local family play and controlled multiplayer sessions while making maintenance and future contributions tractable.
+
+== Long-term objectives
+
+* Maintain the existing playable application and its agreed rules without incidental changes during infrastructure or maintenance work.
+* Continue a configurable, portable server and browser architecture: local single-device play, trusted local-network multiplayer and documented integration where authorized.
+* Preserve server-side game authority, predictable synchronization, safe authentication/authorization and usable browser interaction.
+* Keep the package installable and maintainable with appropriate tests and licensed, project-authorized assets.
+* Maintain a repository-centred development process that can scale from one technical owner to contributors, maintainers and multiple assistants.
+
+Karak 2 is a separate development effort. Lessons and transferable architecture may be evaluated there, but do not assume common source, behavior, rules or release status. No code/content migration is authorized by this page.
+
+Current objectives and acceptance criteria for a particular change belong in https://github.com/sziller-eu/_game_karak-1/issues[GitHub Issues]; priorities and new functional decisions are made by the Project Owner. See link:../../GOVERNANCE.md[governance].
