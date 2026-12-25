@@ -1,0 +1,27 @@
+[[state-continuation]]
+= Karak 1 — Continuation
+
+*Role:* Handoff navigation and outstanding decisions. This is not a parallel backlog.
+
+== Start a new assignment
+
+Read link:../../AGENTS.md[AGENTS.md], link:../index.adoc[documentation map] and link:as-built.adoc[observed baseline]. Check actual remote/local branch, HEAD, status, relevant issue and PR before any modification. The 2026-12-25 baseline is evidence of a past observation, not the current HEAD by definition.
+
+== Immediate continuation
+
+Initial governance proposal: accept or revise the new policies through a documentation-only PR to `development`. Keep current game source, the existing MIT license, package metadata and promotion branches intact. After acceptance:
+
+* The Project Owner/organization administrator validates team membership, repository access, code ownership and lifecycle rulesets. Configure enforceable controls through a separate approved task. Do not presume a named team exists.
+* Verify that the shared Claude adapter loads the universal instructions and that normal permissions are used. Confirm personal settings and real credentials stay local.
+* Confirm the current local test, browser and packaging baseline when the owner authorizes that verification; reconcile the state document from evidence.
+* Private vulnerability reporting was disabled when observed on 2026-12-25. The owner decides whether to enable it and names a private fallback contact.
+
+Existing implementation work is tracked in https://github.com/sziller-eu/_game_karak-1/issues[GitHub Issues], including the observed open package-size and SHMC-auth consolidation issues (https://github.com/sziller-eu/_game_karak-1/issues/1[issue 1], https://github.com/sziller-eu/_game_karak-1/issues/2[issue 2]). Their titles/scope at the observation do not authorize execution; confirm current issue state and priority before assignment.
+
+== Decisions intentionally left with the owner
+
+Exact team appointments, mandatory checks and protection settings, independent review requirements if team composition permits, the release cadence/support policy, and any further product/architecture change. Do not create a CI or release pipeline or modify production to cover these deferred decisions.
+
+The common governance material may be adapted to Karak 2 in a separate repository-specific issue and reviewed there. Do not transfer implementation-specific paths or state blindly.
+
+For each future task, record the exact starting revision, evidence and next authorized action in its issue/PR and only update this handoff when its navigational value changes.
